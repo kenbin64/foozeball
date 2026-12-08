@@ -14,6 +14,10 @@ export const TABLE = Object.freeze({
 const L = TABLE.fieldLength;
 const W = TABLE.fieldWidth;
 const MAX_BALL_SPEED = 4.2;
+const SURFACES = Object.freeze({
+  turf: Object.freeze({ rollingDeceleration: 0.36, bounce: 0.40, spinDecay: 1.10 }),
+  ramp: Object.freeze({ rollingDeceleration: 0.58, bounce: 0.36, spinDecay: 1.55 }),
+});
 const ROWS = [
   { id: 'HOME_GOALIE', team: 'HOME', group: 'defense', count: 1, x: -0.45 * L, rodType: 'goalie' },
   { id: 'HOME_DEFENSE', team: 'HOME', group: 'defense', count: 2, x: -0.325 * L, rodType: 'defense' },
@@ -45,6 +49,15 @@ function limitBallSpeed(velocity) {
     velocity.x *= scale;
     velocity.z *= scale;
   }
+}
+
+function applyRollingFriction(velocity, deceleration, dt) {
+  const speed = Math.hypot(velocity.x, velocity.z);
+  if (speed <= 1e-8) return;
+  const remainingSpeed = Math.max(0, speed - deceleration * dt);
+  const ratio = remainingSpeed / speed;
+  velocity.x *= ratio;
+  velocity.z *= ratio;
 }
 
 export class FoosballPhysics {
@@ -114,16 +127,15 @@ export class FoosballPhysics {
     const floor = TABLE.fieldY + ramp;
     if (p.y < floor + radius) {
       p.y = floor + radius;
+      const surface = ramp > 0 ? SURFACES.ramp : SURFACES.turf;
       if (Math.abs(v.y) > 0.20) {
-        v.y = Math.abs(v.y) * 0.40;
+        v.y = Math.abs(v.y) * surface.bounce;
         callbacks.onImpact?.('floor', Math.abs(v.y));
       } else {
         v.y = 0;
       }
-      const rollDrag = Math.exp(-(ramp > 0 ? 0.34 : 0.21) * dt);
-      v.x *= rollDrag;
-      v.z *= rollDrag;
-      this.spinY *= Math.exp(-0.48 * dt);
+      applyRollingFriction(v, surface.rollingDeceleration, dt);
+      this.spinY *= Math.exp(-surface.spinDecay * dt);
       if (ramp > 0) {
         v.x -= Math.sign(p.x) * 1.7 * ramp * dt;
         v.z -= Math.sign(p.z) * 1.7 * ramp * dt;

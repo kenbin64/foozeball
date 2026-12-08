@@ -122,6 +122,11 @@ button { color: inherit; }
 .loading-screen { position: absolute; z-index: 20; inset: 0; display: grid; place-content: center; justify-items: center; gap: 13px; background: radial-gradient(ellipse at center, #30251a, #10131c 72%); color: #dfbd70; font: 700 11px var(--font-display); letter-spacing: .2em; transition: opacity .35s; }
 .loading-screen.is-done { opacity: 0; pointer-events: none; }
 .spinner { width: 38px; height: 38px; border: 2px solid rgba(227,187,92,.18); border-top-color: #e8bd61; border-radius: 50%; animation: spin .8s linear infinite; }
+.rotate-screen { position: absolute; z-index: 30; inset: 0; display: none; place-items: center; padding: 24px; background: radial-gradient(ellipse at center, #29231a, #10131c 72%); text-align: center; touch-action: none; }
+.rotate-card { display: grid; justify-items: center; gap: 12px; }
+.rotate-icon { color: var(--gold); font-size: 54px; line-height: 1; }
+.rotate-card strong { color: #fff0cb; font: 800 24px/1 var(--font-display); letter-spacing: .08em; }
+.rotate-card small { color: #bdb29d; font-size: 12px; }
 .toast { display: none; max-width: min(22vw, 260px); padding: 7px 10px; border: 1px solid rgba(241,207,125,.28); border-radius: 5px; background: rgba(14,16,20,.88); color: #f2dda6; font-size: 9px; pointer-events: none; }
 .toast.is-visible { display: block; }
 
@@ -204,4 +209,37 @@ button { color: inherit; }
   .touch-group { grid-template-columns: minmax(70px,1fr) 48px; }
   .touch-label small { display: block; margin: 1px 0 0; }
   .control-pad { height: 68px; }
+}
+
+@media (orientation: portrait) and (max-width: 900px) and (pointer: coarse) {
+  .game-stage.requires-landscape .rotate-screen { display: grid; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .playfield-window { inset: 52px 0 34px; }
+  .topbar { top: 43px; left: 0; right: 0; height: 0; padding: 0; border: 0; background: transparent; }
+  .brand, .top-actions { display: none; }
+  .match-center { top: 42px; width: min(270px, 38vw); }
+  .score-target, .serve-label { display: none; }
+  .serve-touch { position: absolute; top: 69px; left: 50%; transform: translateX(-50%); min-height: 25px; min-width: 126px; margin: 0; padding: 0 10px; font-size: 8px; }
+  .team-score { min-height: 46px; padding-top: 3px; padding-bottom: 3px; }
+  .bottom-hud { height: 34px; min-height: 34px; padding: 2px 7px; }
+  .control-hint { display: none; }
+  .camera-tip { display: block; flex: 1; text-align: left; font-size: 8px; }
+  .desktop-tip { display: none; }
+  .phone-tip { display: inline; }
+  .footer-controls { position: static; }
+  .mobile-menu-button { position: absolute; right: 5px; bottom: 2px; display: block; width: 30px; min-height: 28px; }
+  .game-stage.is-menu-open .bottom-hud, .game-stage.settings-open .bottom-hud { height: 112px; }
+  .game-stage.is-menu-open .top-actions { position: absolute; right: 5px; bottom: 34px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 6px; border: 1px solid var(--line); border-radius: 7px; background: rgba(17,19,24,.98); }
+  .game-stage.is-menu-open .settings-panel, .settings-panel { right: 5px; bottom: 36px; }
+  .setup-card { width: min(940px, 100%); min-height: calc(100dvh - 20px); max-height: calc(100dvh - 20px); grid-template-columns: .72fr 1.28fr; }
+  .setup-art { min-height: 0; }
+  .setup-content { padding: 14px 20px 12px; }
+  .setup-intro h1 { font-size: 28px; }
+  .setup-intro p { margin: 5px 0 10px; font-size: 10px; }
+  .form-row { margin-top: 8px; }
+  .role-note { margin: 8px 0; padding: 7px; font-size: 8px; }
+  .start-button { min-height: 38px; }
+  .setup-footnote { display: none; }
 }

@@ -6,6 +6,9 @@ import { FoosballInput } from './input.js';
 import { GameAudio } from './audio.js';
 
 const byId = (id) => document.getElementById(id);
+const ROD_ANGLE_LIMIT = 1.35;
+const MOUSE_TURN_SENSITIVITY = 0.008;
+const TOUCH_TURN_SENSITIVITY = 0.012;
 const canvas = byId('game-canvas');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#10131a');
@@ -89,6 +92,8 @@ let lastFrame = 0;
 let accumulator = 0;
 let pointerMode = '';
 let pointerStart = null;
+const touchRodPointers = new Map();
+let lastMouseX = null;
 let lastMouseY = null;
 let previousStroke = null;
 let strokeTurn = 0;
@@ -377,12 +382,13 @@ function rowAtCanvasPoint(point) {
 }
 
 function updateActiveRodGlow() {
-  const draggedRod = pointerMode === 'rod' || pointerMode === 'touch-rod' ? pointerStart?.row : null;
+  const draggedRod = pointerMode === 'rod' ? pointerStart?.row : null;
+  const touchRows = new Set([...touchRodPointers.values()].map((control) => control.row));
   for (const row of rods) {
     const available = gameStarted && physics.state === 'live' && canControlRod(row);
     const pointerSelected = canControlRod(row) && (row === selectedMouseRod || row === hoveredRod);
     const contactReady = row === activeRod || activeControlRows.has(row);
-    const directlySelected = row === draggedRod || row === practiceRod || pointerSelected;
+    const directlySelected = row === draggedRod || touchRows.has(row) || row === practiceRod || pointerSelected;
     row.activeGlow.visible = available || contactReady || directlySelected;
     row.activeGlow.material.opacity = directlySelected ? 0.98 : contactReady ? 0.84 : available ? 0.62 : 0.28;
   }
@@ -453,6 +459,48 @@ function mouseControlRow(point) {
   return defaultMouseControlRow();
 }
 
+function touchControlRow(point) {
+  const occupied = new Set([...touchRodPointers.values()].map((control) => control.row));
+  const handleRow = rowAtCanvasPoint(point);
+  if (handleRow && !occupied.has(handleRow)) return handleRow;
+  const mouseRow = mouseControlRow(point);
+  if (mouseRow && !occupied.has(mouseRow)) return mouseRow;
+  const previousTeam = touchRodPointers.values().next().value?.row.team;
+  const preferredTeam = previousTeam || mouseRow?.team || defaultMouseControlRow()?.team || 'HOME';
+  return rods
+    .filter((row) => canControlRod(row) && row.team === preferredTeam && !occupied.has(row) && row.figures.length)
+    .sort((a, b) => rowDistance(a) - rowDistance(b))[0] || null;
+}
+
+function beginTouchRodPointer(event, point, row, warmup = false) {
+  const rowAlreadyHeld = [...touchRodPointers.values()].some((control) => control.row === row);
+  if (!row || rowAlreadyHeld || touchRodPointers.size >= 2) {
+    event.preventDefault();
+    return false;
+  }
+  touchRodPointers.set(event.pointerId, {
+    row,
+    x: point.x,
+    y: point.y,
+    kickDeltaX: 0,
+    kickVelocityX: 0,
+    lastMoveAt: event.timeStamp,
+    warmup,
+  });
+  if (warmup) {
+    practiceRod = row;
+    row.manualAngle = row.object.rotation.z;
+    row.manualSlide = THREE.MathUtils.clamp(row.object.position.z - row.baseZ, -row.slideRange, row.slideRange);
+    row.manualTurnSpeed = 0;
+  }
+  event.preventDefault();
+  pointerMode = 'touch-rod';
+  canvas.setPointerCapture(event.pointerId);
+  updateActiveRodGlow();
+  audio.unlock();
+  return true;
+}
+
 function onModelLoaded(gltf) {
   loadedScene = gltf.scene;
   loadedScene.name = 'Foosball Fever Full-Size Table';
@@ -513,28 +561,50 @@ function kickRow(row, mode = 'hard', strength = 1, direction = 1) {
         : { duration: 0.36, power: 0.82, maxSpeed: 12 };
   row.kickMode = mode;
   row.kickDirection = Math.sign(direction) || 1;
-  row.kickDuration = kick.duration;
-  row.kickPower = kick.power;
-  row.kickMaxSpeed = kick.maxSpeed;
-  row.kickTimer = kick.duration;
+  const face = row.team === 'HOME' ? 1 : -1;
+  const strokeDirection = face * row.kickDirection;
+  const startAngle = row.object.rotation.z;
+  const preloadedAngle = startAngle * strokeDirection < -0.12;
+  const power = THREE.MathUtils.clamp(
+    preloadedAngle ? Math.max(0.12, Math.abs(startAngle)) : kick.power + Math.max(0, startAngle * strokeDirection),
+    0.12,
+    ROD_ANGLE_LIMIT,
+  );
+  const backAngle = preloadedAngle
+    ? startAngle
+    : THREE.MathUtils.clamp(startAngle - strokeDirection * power, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
+  const forwardAngle = THREE.MathUtils.clamp(
+    backAngle + strokeDirection * power * 2,
+    -ROD_ANGLE_LIMIT,
+    ROD_ANGLE_LIMIT,
+  );
+  const driveScale = THREE.MathUtils.clamp(power / kick.power, 0.45, 1.6);
+  row.kickStartAngle = startAngle;
+  row.kickBackAngle = backAngle;
+  row.kickForwardAngle = forwardAngle;
+  row.kickWindupEnd = preloadedAngle ? 0.08 : 0.38;
+  row.kickDuration = kick.duration / Math.sqrt(driveScale);
+  row.kickPower = power;
+  row.kickMaxSpeed = Math.min(18, kick.maxSpeed * Math.sqrt(driveScale));
+  row.kickTimer = row.kickDuration;
   row.kickModeTimer = mode === 'straight' ? 0.58 : 0;
   row.aiCooldown = 0.45;
   audio.rod(mode === 'soft' ? 3.5 : mode === 'flick' ? 3 + flickPower * 5 : 7.5);
 }
 
-function kickSwingAngle(row, face) {
+function kickSwingAngle(row) {
   const progress = THREE.MathUtils.clamp(1 - row.kickTimer / row.kickDuration, 0, 1);
-  const strokeDirection = face * row.kickDirection;
-  const windupEnd = 0.38;
   const smooth = (value) => value * value * (3 - 2 * value);
-  if (progress < windupEnd) {
-    return -strokeDirection * row.kickPower * smooth(progress / windupEnd);
+  if (progress < row.kickWindupEnd) {
+    const windup = smooth(progress / row.kickWindupEnd);
+    return row.kickStartAngle + (row.kickBackAngle - row.kickStartAngle) * windup;
   }
-  const strikeProgress = smooth((progress - windupEnd) / (1 - windupEnd));
-  return strokeDirection * row.kickPower * (strikeProgress * 2 - 1);
+  const strikeProgress = smooth((progress - row.kickWindupEnd) / (1 - row.kickWindupEnd));
+  return row.kickBackAngle + (row.kickForwardAngle - row.kickBackAngle) * strikeProgress;
 }
 
 function setRowsToNeutral() {
+  touchRodPointers.clear();
   if (pointerMode) {
     if ((pointerMode === 'rod' || pointerMode === 'touch-rod') && pointerStart?.row) pointerStart.row.manualTurnSpeed = 0;
     pointerMode = '';
@@ -628,6 +698,18 @@ function startPracticeScenario(scenario) {
 
 function startGame(config = readSetup()) {
   currentConfig = { ...config, players: config.players.map((player) => ({ ...player })) };
+  if (matchMedia('(pointer: coarse) and (max-width: 900px)').matches) {
+    gameStage.classList.add('requires-landscape');
+    const enterLandscape = async () => {
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        }
+        await screen.orientation?.lock?.('landscape');
+      } catch {}
+    };
+    void enterLandscape();
+  }
   gameStarted = true;
   paused = false;
   restartTimer = 0;
@@ -647,8 +729,8 @@ function startGame(config = readSetup()) {
   byId('control-hint').innerHTML = `
     <span class="hint-key">RIGHT CLICK</span> fast kick · <span class="hint-key">LEFT CLICK</span> soft kick ·
     <span class="hint-key">SPACE</span> straight · <span class="hint-key">ALL 4 RODS READY</span> · <span class="hint-key">HOVER HANDLE</span> select a rod ·
-    <span class="hint-key">MOUSE FRONT/BACK</span> slide selected ·
-    <span class="hint-key">W/D · E/F · R/G · T/H</span> hold multiple pairs to move rods together`;
+    <span class="hint-key">MOUSE FRONT/BACK</span> slide · <span class="hint-key">MOUSE LEFT/RIGHT</span> swivel to open a pass lane ·
+    <span class="hint-key">W/D</span> goalie independently · <span class="hint-key">E/F · R/G · T/H</span> move other rods too`;
   if (scenario === 'random') showToast('Random serve. A foosman must touch the ball before a goal can count.');
 }
 
@@ -777,6 +859,7 @@ function applyAI(dt) {
 }
 
 function animateRows(dt, controls) {
+  const touchControlledRows = new Set([...touchRodPointers.values()].map((controlPointer) => controlPointer.row));
   const globalStrike = physics.state === 'live' ? input.consumeGlobalStrike() : '';
   if (globalStrike && physics.state === 'live' && (globalStrike !== 'AWAY' || currentConfig?.mode !== 'solo')) {
     const active = activeControlByTeam[globalStrike];
@@ -792,7 +875,7 @@ function animateRows(dt, controls) {
       if (control.strike && physics.state === 'live') kickRow(closestRow(team, group));
       const linkedSlide = control.slide * groupRows[0].slideRange;
       for (const row of groupRows) {
-        const directRow = (pointerMode === 'rod' || pointerMode === 'touch-rod') && pointerStart?.row === row;
+        const directRow = (pointerMode === 'rod' && pointerStart?.row === row) || touchControlledRows.has(row);
         const rowKey = controls.rods?.[row.id] || 0;
         if (rowKey && !directRow) {
           row.manualSlide = THREE.MathUtils.clamp(row.manualSlide + rowKey * 0.52 * dt, -row.slideRange, row.slideRange);
@@ -806,18 +889,18 @@ function animateRows(dt, controls) {
         row.kickModeTimer = Math.max(0, row.kickModeTimer - dt);
         if (row.kickModeTimer === 0) row.kickMode = '';
         row.aiCooldown = Math.max(0, row.aiCooldown - dt);
-        const face = team === 'HOME' ? 1 : -1;
-        const sweep = row.kickTimer > 0 ? kickSwingAngle(row, face) : 0;
         if (Math.abs(row.manualTurnSpeed) > 0.01) {
           const oldAngle = row.object.rotation.z;
-          const targetAngle = THREE.MathUtils.clamp(oldAngle + row.manualTurnSpeed * dt, -0.78, 0.78);
+          const targetAngle = THREE.MathUtils.clamp(oldAngle + row.manualTurnSpeed * dt, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
           row.object.rotation.z = targetAngle;
-          if (targetAngle === -0.78 || targetAngle === 0.78) row.manualTurnSpeed = 0;
+          if (targetAngle === -ROD_ANGLE_LIMIT || targetAngle === ROD_ANGLE_LIMIT) row.manualTurnSpeed = 0;
           else row.manualTurnSpeed *= Math.exp(-9 * dt);
           row.manualAngle = targetAngle;
         } else {
           row.manualTurnSpeed = 0;
-          const targetAngle = THREE.MathUtils.clamp(row.manualAngle + (directRow ? 0 : control.tilt * 0.34) + sweep, -0.78, 0.78);
+          const targetAngle = row.kickTimer > 0
+            ? kickSwingAngle(row)
+            : THREE.MathUtils.clamp(row.manualAngle + (directRow ? 0 : control.tilt * 0.34), -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
           const oldAngle = row.object.rotation.z;
           const maxStep = (row.kickTimer > 0 ? row.kickMaxSpeed : 5.5) * dt;
           row.object.rotation.z += THREE.MathUtils.clamp(targetAngle - oldAngle, -maxStep, maxStep);
@@ -970,18 +1053,26 @@ canvas.addEventListener('pointerdown', (event) => {
       return;
     }
   }
+  if (event.pointerType === 'touch' && physics.state === 'serve') {
+    const row = rowAtHandlePoint(point);
+    if (row) {
+      beginTouchRodPointer(event, point, row, true);
+      return;
+    }
+  }
   if (physics.state === 'live') {
+    if (event.pointerType === 'touch') {
+      if (touchRodPointers.size >= 2) {
+        event.preventDefault();
+        return;
+      }
+      const row = touchControlRow(point);
+      if (row) beginTouchRodPointer(event, point, row);
+      return;
+    }
     const row = mouseControlRow(point);
     if (row) {
       event.preventDefault();
-      if (event.pointerType === 'touch') {
-        pointerMode = 'touch-rod';
-        pointerStart = { row, x: point.x, y: point.y, kickDeltaX: 0, kickVelocityX: 0, lastMoveAt: event.timeStamp };
-        canvas.setPointerCapture(event.pointerId);
-        updateActiveRodGlow();
-        audio.unlock();
-        return;
-      }
       kickRow(row, event.button === 2 ? 'hard' : 'soft');
       audio.unlock();
       return;
@@ -1013,14 +1104,38 @@ canvas.addEventListener('pointerdown', (event) => {
 canvas.addEventListener('pointermove', (event) => {
   const rect = canvas.getBoundingClientRect();
   const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  const touchControl = touchRodPointers.get(event.pointerId);
+  if (touchControl) {
+    const dx = point.x - touchControl.x;
+    const dy = point.y - touchControl.y;
+    touchControl.kickDeltaX += dx;
+    const moveSeconds = Math.max(0.01, (event.timeStamp - touchControl.lastMoveAt) / 1000);
+    const horizontalSpeed = dx / moveSeconds;
+    if (Math.abs(horizontalSpeed) > Math.abs(touchControl.kickVelocityX)) touchControl.kickVelocityX = horizontalSpeed;
+    const row = touchControl.row;
+    row.manualSlide = THREE.MathUtils.clamp(row.manualSlide + dy * 0.0028, -row.slideRange, row.slideRange);
+    row.manualAngle = THREE.MathUtils.clamp(row.manualAngle + dx * TOUCH_TURN_SENSITIVITY, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
+    row.manualTurnSpeed = 0;
+    row.object.rotation.z = row.manualAngle;
+    touchControl.x = point.x;
+    touchControl.y = point.y;
+    touchControl.lastMoveAt = event.timeStamp;
+    updateActiveRodGlow();
+    return;
+  }
   if (!pointerStart || !pointerMode) {
     const row = gameStarted && !paused
       ? physics.state === 'serve' ? rowAtHandlePoint(point) : physics.state === 'live' ? mouseControlRow(point) : null
       : null;
     if (physics.state === 'live' && row && lastMouseY !== null) {
       const dy = point.y - lastMouseY;
+      const dx = lastMouseX === null ? 0 : point.x - lastMouseX;
       row.manualSlide = THREE.MathUtils.clamp(row.manualSlide + dy * 0.0028, -row.slideRange, row.slideRange);
+      row.manualAngle = THREE.MathUtils.clamp(row.manualAngle + dx * MOUSE_TURN_SENSITIVITY, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
+      row.manualTurnSpeed = 0;
+      row.object.rotation.z = row.manualAngle;
     }
+    lastMouseX = point.x;
     lastMouseY = point.y;
     updateActiveRodGlow();
     canvas.style.cursor = row || cameraMode === 'free' ? 'grab' : 'default';
@@ -1037,25 +1152,13 @@ canvas.addEventListener('pointermove', (event) => {
     placeCamera();
     return;
   }
-  if (pointerMode === 'touch-rod') {
+  if (pointerMode === 'rod') {
     const dx = point.x - pointerStart.x;
     const dy = point.y - pointerStart.y;
     const row = pointerStart.row;
-    pointerStart.kickDeltaX += dx;
-    const moveSeconds = Math.max(0.01, (event.timeStamp - pointerStart.lastMoveAt) / 1000);
-    const horizontalSpeed = dx / moveSeconds;
-    if (Math.abs(horizontalSpeed) > Math.abs(pointerStart.kickVelocityX)) pointerStart.kickVelocityX = horizontalSpeed;
     row.manualSlide = THREE.MathUtils.clamp(row.manualSlide + dy * 0.0028, -row.slideRange, row.slideRange);
-    pointerStart.x = point.x;
-    pointerStart.y = point.y;
-    pointerStart.lastMoveAt = event.timeStamp;
-    lastMouseY = point.y;
-    return;
-  }
-  if (pointerMode === 'rod') {
-    const dy = point.y - pointerStart.y;
-    const row = pointerStart.row;
-    row.manualSlide = THREE.MathUtils.clamp(row.manualSlide + dy * 0.0028, -row.slideRange, row.slideRange);
+    row.manualAngle = THREE.MathUtils.clamp(row.manualAngle + dx * MOUSE_TURN_SENSITIVITY, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
+    row.object.rotation.z = row.manualAngle;
     row.manualTurnSpeed = 0;
     pointerStart.x = point.x;
     pointerStart.y = point.y;
@@ -1080,6 +1183,22 @@ canvas.addEventListener('pointermove', (event) => {
 });
 
 function releasePointer(event) {
+  const touchControl = touchRodPointers.get(event.pointerId);
+  if (touchControl) {
+    if (!touchControl.warmup && event.type !== 'pointercancel'
+      && Math.abs(touchControl.kickDeltaX) >= 24
+      && Math.abs(touchControl.kickVelocityX) >= 220) {
+      const flickSpeed = Math.abs(touchControl.kickVelocityX);
+      const strength = THREE.MathUtils.clamp((flickSpeed - 80) / 900, 0.12, 1);
+      kickRow(touchControl.row, 'flick', strength, touchControl.kickVelocityX);
+      audio.unlock();
+    }
+    touchRodPointers.delete(event.pointerId);
+    if (!touchRodPointers.size && pointerMode === 'touch-rod') pointerMode = '';
+    updateActiveRodGlow();
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    return;
+  }
   if (!pointerStart || !pointerMode) return;
   const releasedMode = pointerMode;
   const rect = canvas.getBoundingClientRect();
@@ -1096,12 +1215,6 @@ function releasePointer(event) {
     }
     serveArrow.visible = false;
   }
-  if (releasedMode === 'touch-rod' && event.type !== 'pointercancel' && Math.abs(pointerStart.kickDeltaX) >= 24) {
-    const flickSpeed = Math.abs(pointerStart.kickVelocityX);
-    const strength = THREE.MathUtils.clamp((flickSpeed - 80) / 900, 0.12, 1);
-    kickRow(pointerStart.row, 'flick', strength, pointerStart.kickVelocityX);
-    audio.unlock();
-  }
   if (releasedMode === 'rod' && event.type === 'pointercancel') pointerStart.row.manualTurnSpeed = 0;
   pointerMode = '';
   pointerStart = null;
@@ -1115,7 +1228,8 @@ canvas.addEventListener('pointerup', releasePointer);
 canvas.addEventListener('pointercancel', releasePointer);
 canvas.addEventListener('contextmenu', (event) => { if (gameStarted) event.preventDefault(); });
 canvas.addEventListener('pointerleave', () => {
-  if (pointerMode === 'rod' || pointerMode === 'touch-rod') return;
+  if (pointerMode === 'rod' || touchRodPointers.size) return;
+  lastMouseX = null;
   lastMouseY = null;
   hoveredRod = null;
   updateActiveRodGlow();
