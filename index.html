@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10131c">
+  <meta name="description" content="Foosball Fever '76: an immersive, full-size 3D table soccer game.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Foosball Fever '76">
+  <meta property="og:description" content="Roll the ball. Own the table. Step into a retro 3D foosball match.">
+  <meta property="og:image" content="https://playbutterflyfx.com/foosball/assets/foosball-promo.png">
+  <meta property="og:video" content="https://playbutterflyfx.com/foosball/assets/foosball-promo.mp4">
+  <meta property="og:video:type" content="video/mp4">
+  <meta property="og:video:width" content="1920">
+  <meta property="og:video:height" content="1080">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://playbutterflyfx.com/foosball/assets/foosball-promo.png">
+  <link rel="icon" type="image/svg+xml" href="./assets/foosball-mark.svg">
+  <title>Foosball Fever '76</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+    {"imports":{"three":"./lib/three.module.js"}}
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</head>
+<body>
+  <main class="app-shell">
+    <div id="game-stage" class="game-stage" aria-label="3D foosball table">
+      <div class="playfield-window">
+        <canvas id="game-canvas" aria-label="Foosball table view. Before serving, drag a rod handle to set its starting position."></canvas>
+        <div class="stage-vignette" aria-hidden="true"></div>
+      </div>
+
+      <section class="match-hud" aria-label="Match scoreboard">
+        <article class="team-score home-score">
+          <div class="team-player">
+            <span id="home-avatar" class="avatar home-avatar">K</span>
+            <span><strong id="home-name">Ken</strong><small id="home-role">DEFENSE + OFFENSE</small></span>
+          </div>
+          <div class="score-number" id="score-home">0</div>
+          <div class="sets-number"><small>GAMES</small><strong id="games-home">0</strong></div>
+        </article>
+        <article class="team-score away-score">
+          <div class="team-player">
+            <span id="away-avatar" class="avatar away-avatar">B</span>
+            <span><strong id="away-name">Bot</strong><small id="away-role">DEFENSE + OFFENSE</small></span>
+          </div>
+          <div class="score-number" id="score-away">0</div>
+          <div class="sets-number"><small>GAMES</small><strong id="games-away">0</strong></div>
+        </article>
+      </section>
+
+      <header class="topbar">
+        <a class="brand" href="../" aria-label="Back to ButterflyFx Games">
+          <span class="brand-mark">76</span><span>FOOSBALL FEVER<small>TABLE SOCCER · EST. 1976</small></span>
+        </a>
+        <div class="match-center">
+          <span class="live-indicator"><i></i><span id="match-status">READY TO PLAY</span></span>
+          <div class="score-target"><span>RACE TO <b id="target-label">5</b></span><span class="divider">·</span><span>BEST OF <b id="format-label">3</b></span></div>
+          <div id="serve-label" class="serve-label">Drag from the ball to serve</div>
+          <button id="serve-touch" class="serve-touch" type="button">TAP TO SERVE</button>
+        </div>
+      </header>
+
+      <div class="bottom-hud">
+        <div class="control-hint" id="control-hint">
+          <span class="hint-key">RIGHT CLICK</span> fast kick · <span class="hint-key">LEFT CLICK</span> soft kick · <span class="hint-key">SPACE</span> straight
+          <span class="hint-key">ALL 4 RODS READY</span> · <span class="hint-key">HOVER HANDLE</span> select a rod · <span class="hint-key">MOUSE FRONT/BACK</span> slide selected · <span class="hint-key">W/D · E/F · R/G · T/H</span> hold multiple pairs to move rods together
+        </div>
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        <div class="camera-tip"><span class="desktop-tip">Camera: free look · Alt + drag to orbit</span><span class="phone-tip">Drag ↑↓ to slide · horizontal flick to kick and aim</span></div>
+        <div class="footer-controls">
+          <button id="mobile-menu-button" class="mobile-menu-button chrome-button icon-button" type="button" aria-label="Open game menu" aria-expanded="false" aria-controls="footer-actions">☰</button>
+          <div id="footer-actions" class="top-actions">
+            <button id="rules-button" class="chrome-button" type="button">Rules</button>
+            <button id="camera-button" class="chrome-button" type="button">Camera: player</button>
+            <button id="music-button" class="chrome-button icon-button" type="button" aria-label="Toggle music">♫</button>
+            <button id="pause-button" class="chrome-button" type="button">Pause</button>
+          </div>
+          <aside id="settings-panel" class="settings-panel" aria-label="Audio controls">
+            <label>Music <input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.25"></label>
+            <label>Effects <input id="sfx-volume" type="range" min="0" max="1" step="0.01" value="0.72"></label>
+          </aside>
+        </div>
+      </div>
+      <section class="touch-controls" aria-label="Touch rod controls">
+        <div class="touch-group">
+          <div class="touch-label">DEFENSE <small>GOALIE + 2-ROD</small></div>
+          <div id="pad-home-defense" class="control-pad" role="application" aria-label="Defense rod pad"></div>
+          <button id="strike-home-defense" class="strike-button" type="button">STRIKE</button>
+        </div>
+        <div class="touch-group">
+          <div class="touch-label">OFFENSE <small>5-ROD + 3-ROD</small></div>
+          <div id="pad-home-offense" class="control-pad" role="application" aria-label="Offense rod pad"></div>
+          <button id="strike-home-offense" class="strike-button" type="button">STRIKE</button>
+        </div>
+      </section>
+
+      <section id="setup-dialog" class="overlay" role="dialog" aria-modal="true" aria-labelledby="game-title">
+        <div class="setup-card">
+          <div class="setup-art">
+            <span class="sun-disc"></span><span class="art-line art-line-one"></span><span class="art-line art-line-two"></span>
+            <div class="art-copy"><small>THE REC-ROOM CLASSIC</small><strong>FOOSBALL<br>FEVER '76</strong><span>ROLL THE BALL. OWN THE TABLE.</span><a class="promo-reel-link" href="./assets/foosball-promo.mp4" target="_blank" rel="noopener">▶ WATCH THE PROMO</a></div>
+          </div>
+          <div class="setup-content">
+            <div class="setup-intro">
+              <span class="eyebrow">FULL-SIZE TABLE SOCCER</span>
+              <h1 id="game-title">The table is yours.</h1>
+              <p>Pick your lineup, then use the warm-up to place every rod before kickoff. Drag a gold handle forward/back to set its starting position; the placements stay when you serve. W/D, E/F, R/G and T/H position the four home rods. In play, move the mouse forward/back to slide the lit rod, right click for a fast kick, left click for a soft kick, or press Space to shoot straight.</p>
+            </div>
+            <form id="setup-form">
+              <div class="form-row">
+                <label class="field-label" for="mode-select">PLAY MODE</label>
+                <select id="mode-select">
+                  <option value="solo">Solo vs bot</option>
+                  <option value="singles">2 players · singles</option>
+                  <option value="three">3 players · rotate one out</option>
+                  <option value="doubles">4 players · doubles teams</option>
+                </select>
+              </div>
+              <div class="form-row" id="bot-options">
+                <label><span class="field-label">BOT LEVEL</span><select id="difficulty-select"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label>
+              </div>
+              <div class="form-row two-columns">
+                <label><span class="field-label">POINTS PER GAME</span><select id="target-select"><option value="5" selected>5 points</option><option value="7">7 points</option><option value="10">10 points</option></select></label>
+                <label><span class="field-label">MATCH LENGTH</span><select id="format-select"><option value="2" selected>Best of 3 games</option><option value="3">Best of 5 games</option><option value="1">One game</option></select></label>
+              </div>
+              <div class="form-row">
+                <label class="field-label" for="scenario-select">START / PRACTICE SCENARIO</label>
+                <select id="scenario-select">
+                  <option value="manual" selected>Manual side-hole serve · drag for power and spin</option>
+                  <option value="official">ITSF-style center 5-rod kickoff</option>
+                  <option value="random">Random fair serve</option>
+                  <option value="power-roll">Practice · power roll</option>
+                  <option value="bank-shot">Practice · bank shot</option>
+                  <option value="corner-return">Practice · corner return</option>
+                  <option value="soft-handoff">Practice · soft handoff</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <span class="field-label">PLAYER LINEUP</span>
+                <div id="player-fields" class="player-fields"></div>
+              </div>
+              <div class="role-note"><span class="role-icon">↔</span><span><strong>Set your shape before kickoff.</strong> Drag each handle or hold its key pair to place a rod. During play, the lit rod follows the ball into its field; move the mouse forward/back anywhere on screen to slide it. Gamepad and touch pads still move defense and offense as linked groups.</span></div>
+              <button class="start-button" type="submit">STEP UP TO THE TABLE <span>→</span></button>
+              <p class="setup-footnote">Full-adult Tornado-size reference: cabinet 56 × 30 × 36 in; playfield 47.5 × 27 in. The figures are scaled to 135 mm, ball to 34 mm and goal mouth modeled at 210 × 75 mm. Table brands vary.</p>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section id="rules-dialog" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+        <div class="modal-card rules-card">
+          <button class="modal-close" id="close-rules" type="button" aria-label="Close rules">×</button>
+          <span class="eyebrow">HOW TO PLAY</span>
+          <h2 id="rules-title">Standard matchplay</h2>
+          <p class="modal-lead">The standard setup uses an 8-rod, 1–2–3–5 formation on each team, with the two five-man rows meeting at midfield. This scene uses a full adult Tornado-size reference cabinet (56 × 30 × 36 in) and a 47.5 × 27 in playfield.</p>
+          <div class="rule-grid">
+            <article><b>01 · Start</b><p>Official-style play starts from the center five-man row. After a goal, the team that conceded restarts.</p></article>
+            <article><b>02 · Score</b><p>A goal counts after the ball fully crosses the goal line. This game also requires a foosman touch after each serve.</p></article>
+            <article><b>03 · Rods</b><p>Move defense and offense as linked groups. Strike the nearest row in that group; use small, controlled turns for placement.</p></article>
+            <article><b>04 · Time</b><p>Competition limits: 10 seconds on the five-man rod, 15 seconds on three-man and goalie rods. The game shows the active row.</p></article>
+            <article><b>05 · Spin</b><p>Spinning a rod more than 360° before or after contact is illegal in ITSF matchplay. Rod turns here are capped below that limit.</p></article>
+            <article><b>06 · Doubles</b><p>Partners split into defense (goalie + two-man) and offense (five-man + three-man). They swap roles after each game.</p></article>
+          </div>
+          <p class="casual-note">The side-hole drag serve and randomized serve are casual options. Use the center kickoff for ITSF-style starts. Practice scenarios are for trying shots, banks, corner returns and soft handoffs.</p>
+          <a class="official-rules-link" href="https://www.tablesoccer.org/rules/" target="_blank" rel="noreferrer">Open the current ITSF rules ↗</a>
+        </div>
+      </section>
+
+      <section id="pause-dialog" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div class="modal-card pause-card">
+          <span class="eyebrow">TAKE A BREATHER</span>
+          <h2 id="pause-title">Game paused</h2>
+          <p>The table is waiting.</p>
+          <button id="resume-button" class="start-button" type="button">BACK TO PLAY</button>
+          <button id="new-game-button" class="text-button" type="button">New game setup</button>
+        </div>
+      </section>
+
+      <section id="end-dialog" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="end-title">
+        <div class="modal-card pause-card">
+          <span class="eyebrow">FINAL WHISTLE</span>
+          <h2 id="end-title">Match complete</h2>
+          <p id="end-copy"></p>
+          <button id="next-round-button" class="start-button is-hidden" type="button">ROTATE PLAYERS</button>
+          <button id="rematch-button" class="text-button" type="button">Rematch</button>
+        </div>
+      </section>
+
+      <div id="loading-screen" class="loading-screen"><div class="spinner"></div><span>SETTING THE TABLE…</span></div>
+    </div>
+  </main>
+</body>
+</html>
