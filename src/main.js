@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { TABLE, ROD_LAYOUT, FoosballPhysics } from './physics.js';
+import { ROD_ANGLE_LIMIT, getKickStroke, kickSweepIntersectsBall } from './kick.js';
 import { MatchRules } from './rules.js';
 import { FoosballInput } from './input.js';
 import { GameAudio } from './audio.js';
 import { FoosballRoomClient } from './network.js';
 
 const byId = (id) => document.getElementById(id);
-const ROD_ANGLE_LIMIT = 1.35;
 const MOUSE_TURN_SENSITIVITY = 0.008;
 const TOUCH_TURN_SENSITIVITY = 0.012;
 const TOUCH_TAP_THRESHOLD = 14;
@@ -621,23 +621,8 @@ function kickRow(row, mode = 'hard', strength = 1, direction = 1) {
         : { duration: 0.36, power: 0.82, maxSpeed: 12 };
   row.kickMode = mode;
   row.kickDirection = Math.sign(direction) || 1;
-  const face = row.team === 'HOME' ? 1 : -1;
-  const strokeDirection = face * row.kickDirection;
-  const startAngle = row.object.rotation.z;
-  const preloadedAngle = startAngle * strokeDirection < -0.12;
-  const power = THREE.MathUtils.clamp(
-    preloadedAngle ? Math.max(0.12, Math.abs(startAngle)) : kick.power + Math.max(0, startAngle * strokeDirection),
-    0.12,
-    ROD_ANGLE_LIMIT,
-  );
-  const backAngle = preloadedAngle
-    ? startAngle
-    : THREE.MathUtils.clamp(startAngle - strokeDirection * power, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
-  const forwardAngle = THREE.MathUtils.clamp(
-    backAngle + strokeDirection * power * 2,
-    -ROD_ANGLE_LIMIT,
-    ROD_ANGLE_LIMIT,
-  );
+  const stroke = getKickStroke(row, kick.power, row.kickDirection);
+  const { strokeDirection, startAngle, preloadedAngle, power, backAngle, forwardAngle } = stroke;
   const driveScale = THREE.MathUtils.clamp(power / kick.power, 0.45, 1.6);
   row.kickStartAngle = startAngle;
   row.kickBackAngle = backAngle;
@@ -1060,15 +1045,15 @@ function applyAI(dt) {
       if (!isNetworkBotGroup(team, group)) continue;
       const groupRows = rods.filter((row) => row.team === team && row.group === group);
       if (!groupRows.length) continue;
-      const nearest = groupRows.slice().sort((a, b) => Math.abs(a.object.position.x - physics.position.x) - Math.abs(b.object.position.x - physics.position.x))[0];
-      if (Math.abs(nearest.object.position.x - physics.position.x) < 0.27) {
-        const figure = nearest.figures.slice().sort((a, b) => Math.abs(a.position.z + nearest.object.position.z - physics.position.z) - Math.abs(b.position.z + nearest.object.position.z - physics.position.z))[0];
-        if (figure) {
-          const target = THREE.MathUtils.clamp(physics.position.z - figure.position.z, -nearest.slideRange, nearest.slideRange);
-          for (const row of groupRows) row.aiOffset = target;
+      for (const row of groupRows) {
+        const xDistance = Math.abs(row.object.position.x - physics.position.x);
+        if (xDistance < 0.27 && row.figures.length) {
+          const figure = row.figures.slice().sort((a, b) => Math.abs(a.position.z + row.baseZ - physics.position.z) - Math.abs(b.position.z + row.baseZ - physics.position.z))[0];
+          const target = THREE.MathUtils.clamp(physics.position.z - figure.position.z - row.baseZ, -row.slideRange, row.slideRange);
+          row.aiOffset = target;
+        } else if (xDistance >= 0.27) {
+          row.aiOffset *= Math.exp(-0.4 * dt);
         }
-      } else {
-        for (const row of groupRows) row.aiOffset *= Math.exp(-0.4 * dt);
       }
       for (const row of groupRows) {
         row.aiCooldown = Math.max(0, row.aiCooldown - dt);
@@ -1087,9 +1072,14 @@ function applyAI(dt) {
           ? Math.min(...row.figures.map((figure) => Math.abs(figure.position.z + row.object.position.z - physics.position.z)))
           : Infinity;
         const goalieOwnGoalRisk = row.rodType === 'goalie' && towardOwnGoal;
+        const ballSpeed = Math.hypot(physics.velocity.x, physics.velocity.z);
+        const stoppedBallInStrokePath = ballSpeed < 0.18
+          && kickSweepIntersectsBall(row, physics.position, TABLE.ballRadius);
         if (!goalieOwnGoalRisk && row.kickTimer <= 0 && row.aiCooldown <= 0
-          && Math.abs(row.object.position.x - physics.position.x) < 0.055
-          && lateralDistance < 0.042 && physics.position.y <= TABLE.fieldY + 0.125) {
+          && (stoppedBallInStrokePath || (
+            Math.abs(row.object.position.x - physics.position.x) < 0.055
+            && lateralDistance < 0.042
+          )) && physics.position.y <= TABLE.fieldY + 0.125) {
           kickRow(row, 'normal', 0.72, 1);
         }
       }
