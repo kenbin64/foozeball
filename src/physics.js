@@ -13,6 +13,7 @@ export const TABLE = Object.freeze({
 
 const L = TABLE.fieldLength;
 const W = TABLE.fieldWidth;
+const MAX_BALL_SPEED = 4.2;
 const ROWS = [
   { id: 'HOME_GOALIE', team: 'HOME', group: 'defense', count: 1, x: -0.45 * L, rodType: 'goalie' },
   { id: 'HOME_DEFENSE', team: 'HOME', group: 'defense', count: 2, x: -0.325 * L, rodType: 'defense' },
@@ -35,6 +36,15 @@ function cornerRampHeight(x, z) {
   const zDepth = Math.abs(z) - (W / 2 - 0.115);
   if (xDepth <= 0 || zDepth <= 0) return 0;
   return 0.021 * clamp(Math.min(xDepth / 0.115, zDepth / 0.115), 0, 1);
+}
+
+function limitBallSpeed(velocity) {
+  const speed = Math.hypot(velocity.x, velocity.z);
+  if (speed > MAX_BALL_SPEED) {
+    const scale = MAX_BALL_SPEED / speed;
+    velocity.x *= scale;
+    velocity.z *= scale;
+  }
 }
 
 export class FoosballPhysics {
@@ -94,6 +104,7 @@ export class FoosballPhysics {
     v.x -= curve * v.z * dt;
     v.x *= Math.exp(-0.018 * dt);
     v.z *= Math.exp(-0.018 * dt);
+    limitBallSpeed(v);
     p.x += v.x * dt;
     p.y += v.y * dt;
     p.z += v.z * dt;
@@ -130,7 +141,7 @@ export class FoosballPhysics {
       if (!servingThroughPort) {
         p.z = wallSide * (halfW - radius);
         if (v.z * wallSide > 0) {
-          v.z *= -0.79;
+          v.z *= -0.68;
           v.x *= 0.985;
           callbacks.onImpact?.('wall', Math.abs(v.z));
         }
@@ -155,7 +166,7 @@ export class FoosballPhysics {
       } else {
         p.x = halfL - radius;
         if (v.x > 0) {
-          v.x *= -0.76;
+          v.x *= -0.68;
           v.z *= 0.985;
           callbacks.onImpact?.('wall', Math.abs(v.x));
         }
@@ -174,7 +185,7 @@ export class FoosballPhysics {
       } else {
         p.x = -halfL + radius;
         if (v.x < 0) {
-          v.x *= -0.76;
+          v.x *= -0.68;
           v.z *= 0.985;
           callbacks.onImpact?.('wall', Math.abs(v.x));
         }
@@ -232,6 +243,8 @@ export class FoosballPhysics {
         }
       }
     }
+
+    limitBallSpeed(v);
 
     if (p.y > TABLE.wallTop + 0.07
       || Math.abs(p.z) > halfW + radius * 2

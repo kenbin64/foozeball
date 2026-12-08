@@ -505,12 +505,12 @@ function kickRow(row, mode = 'hard', strength = 1, direction = 1) {
   if (!row) return;
   const flickPower = THREE.MathUtils.clamp(strength, 0, 1);
   const kick = mode === 'soft'
-    ? { duration: 0.22, power: 0.28, maxSpeed: 7 }
+    ? { duration: 0.48, power: 0.24, maxSpeed: 4.8 }
     : mode === 'straight'
-      ? { duration: 0.16, power: 0.5, maxSpeed: 12 }
+      ? { duration: 0.44, power: 0.46, maxSpeed: 8 }
       : mode === 'flick'
-        ? { duration: 0.24 - flickPower * 0.11, power: 0.24 + flickPower * 0.55, maxSpeed: 6 + flickPower * 14 }
-        : { duration: 0.14, power: 0.78, maxSpeed: 18 };
+        ? { duration: 0.44 - flickPower * 0.06, power: 0.26 + flickPower * 0.56, maxSpeed: 5.5 + flickPower * 4 }
+        : { duration: 0.36, power: 0.82, maxSpeed: 12 };
   row.kickMode = mode;
   row.kickDirection = Math.sign(direction) || 1;
   row.kickDuration = kick.duration;
@@ -520,6 +520,18 @@ function kickRow(row, mode = 'hard', strength = 1, direction = 1) {
   row.kickModeTimer = mode === 'straight' ? 0.58 : 0;
   row.aiCooldown = 0.45;
   audio.rod(mode === 'soft' ? 3.5 : mode === 'flick' ? 3 + flickPower * 5 : 7.5);
+}
+
+function kickSwingAngle(row, face) {
+  const progress = THREE.MathUtils.clamp(1 - row.kickTimer / row.kickDuration, 0, 1);
+  const strokeDirection = face * row.kickDirection;
+  const windupEnd = 0.38;
+  const smooth = (value) => value * value * (3 - 2 * value);
+  if (progress < windupEnd) {
+    return -strokeDirection * row.kickPower * smooth(progress / windupEnd);
+  }
+  const strikeProgress = smooth((progress - windupEnd) / (1 - windupEnd));
+  return strokeDirection * row.kickPower * (strikeProgress * 2 - 1);
 }
 
 function setRowsToNeutral() {
@@ -650,7 +662,7 @@ function launchServeVector(team, dx, dy, spin = 0) {
     vz = -side * 1.45;
   }
   const speed = Math.hypot(vx, vz);
-  const power = THREE.MathUtils.clamp(speed, 0.65, 4.6);
+  const power = THREE.MathUtils.clamp(speed, 0.65, 3.9);
   const factor = power / Math.max(0.001, speed);
   const servePortSide = currentConfig?.scenario === 'manual' ? Math.sign(physics.position.z) : 0;
   physics.launch(vx * factor, vz * factor, spin, servePortSide);
@@ -742,10 +754,22 @@ function applyAI(dt) {
     }
     for (const row of groupRows) {
       row.aiCooldown = Math.max(0, row.aiCooldown - dt);
+      const towardOwnGoal = row.team === 'AWAY' ? physics.velocity.x > 0.05 : physics.velocity.x < -0.05;
+      if (row.rodType === 'goalie') {
+        // Track the likely crossing point, but let the keeper block incoming
+        // shots with a neutral foot instead of swinging them toward goal.
+        const distanceToRod = row.object.position.x - physics.position.x;
+        const timeToRod = towardOwnGoal && Math.sign(distanceToRod) === Math.sign(physics.velocity.x)
+          ? THREE.MathUtils.clamp(Math.abs(distanceToRod / physics.velocity.x), 0, 0.65)
+          : 0;
+        const crossingZ = physics.position.z + physics.velocity.z * timeToRod;
+        row.aiOffset = THREE.MathUtils.clamp(crossingZ - row.baseZ, -row.slideRange, row.slideRange);
+      }
       const target = row.baseZ + row.aiOffset;
       row.object.position.z += THREE.MathUtils.clamp(target - row.object.position.z, -speed * dt, speed * dt);
       const nearestFigure = row.figures.slice().sort((a, b) => Math.abs(a.position.z + row.object.position.z - physics.position.z) - Math.abs(b.position.z + row.object.position.z - physics.position.z))[0];
-      if (nearestFigure && Math.abs(row.object.position.x - physics.position.x) < 0.05
+      const safeToKick = row.rodType !== 'goalie' || !towardOwnGoal;
+      if (safeToKick && nearestFigure && Math.abs(row.object.position.x - physics.position.x) < 0.05
         && Math.abs(nearestFigure.position.z + row.object.position.z - physics.position.z) < 0.038
         && row.aiCooldown <= 0) kickRow(row);
     }
@@ -783,8 +807,7 @@ function animateRows(dt, controls) {
         if (row.kickModeTimer === 0) row.kickMode = '';
         row.aiCooldown = Math.max(0, row.aiCooldown - dt);
         const face = team === 'HOME' ? 1 : -1;
-        const phase = 1 - row.kickTimer / row.kickDuration;
-        const sweep = row.kickTimer > 0 ? Math.sin(Math.max(0, phase) * Math.PI) * row.kickPower * face * row.kickDirection : 0;
+        const sweep = row.kickTimer > 0 ? kickSwingAngle(row, face) : 0;
         if (Math.abs(row.manualTurnSpeed) > 0.01) {
           const oldAngle = row.object.rotation.z;
           const targetAngle = THREE.MathUtils.clamp(oldAngle + row.manualTurnSpeed * dt, -0.78, 0.78);

@@ -284,7 +284,10 @@ def build_player_mesh(source_path, team, mats):
 def add_face_details(figure, mats, team, index):
     # The supplied sculpts carry the main face. Add a stern brow, eyes, and frown
     # as small raised details so the expression still reads at table distance.
-    direction = 1 if team == "HOME" else -1
+    # Both source meshes point along local +X. AWAY figures are rotated by pi
+    # when attached to their rods, so facial details must share that local
+    # forward axis and inherit the same team rotation.
+    direction = 1
     face_x = 0.021 * direction
     head_z = 0.034
     for side in (-1, 1):
