@@ -31,20 +31,6 @@ const ROWS = [
 
 export const ROD_LAYOUT = ROWS;
 
-export function kickQuadrant(forward, lateral) {
-  const frontBack = Math.abs(forward);
-  const sideToSide = Math.abs(lateral);
-  if (frontBack < 1e-8 && sideToSide < 1e-8) return 'front';
-  if (frontBack > sideToSide) return forward >= 0 ? 'front' : 'back';
-  return lateral >= 0 ? 'right' : 'left';
-}
-
-export function autoKickPlan(forward, lateral) {
-  const quadrant = kickQuadrant(forward, lateral);
-  if (quadrant === 'left' || quadrant === 'right') return null;
-  return { quadrant, direction: quadrant === 'front' ? 1 : -1 };
-}
-
 export function protectGoalieShot(vx, team, rodType) {
   if (rodType !== 'goalie') return vx;
   const ownGoalDirection = team === 'HOME' ? -1 : 1;

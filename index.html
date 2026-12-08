@@ -64,10 +64,10 @@
 
       <div class="bottom-hud">
         <div class="control-hint" id="control-hint">
-          <span class="hint-key">MOUSE ↑↓</span> position active pair · <span class="hint-key">MOUSE ←→</span> set swing · <span class="hint-key">W/D</span> defense · <span class="hint-key">E/F</span> offense · <span class="hint-key">AUTO KICK</span> front/back quadrants
+          <span class="hint-key">HOVER ROD</span> take control · <span class="hint-key">MOUSE ↑↓</span> slide · <span class="hint-key">MOUSE ←→</span> set foot · <span class="hint-key">LEFT CLICK</span> kick · <span class="hint-key">W/D</span> defense · <span class="hint-key">E/F</span> offense
         </div>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
-        <div class="camera-tip"><span class="desktop-tip">Camera: free look · Alt + drag to orbit</span><span class="phone-tip">Drag pairs to position · front/back contact auto-kicks · lateral contact stays free for passes</span></div>
+        <div class="camera-tip"><span class="desktop-tip">Hover a rod or handle to control it · left click to kick</span><span class="phone-tip">Touch any part of a rod to take control · drag to position · tap the rod to kick</span></div>
         <div class="footer-controls">
           <button id="mobile-menu-button" class="mobile-menu-button chrome-button icon-button" type="button" aria-label="Open game menu" aria-expanded="false" aria-controls="footer-actions">☰</button>
           <div id="footer-actions" class="top-actions">
@@ -82,19 +82,6 @@
           </aside>
         </div>
       </div>
-      <section class="touch-controls" aria-label="Touch rod controls">
-        <div class="touch-group">
-          <div class="touch-label">DEFENSE <small>GOALIE + 2-ROD</small></div>
-          <div id="pad-home-defense" class="control-pad" role="application" aria-label="Defense rod pad"></div>
-          <span class="auto-kick-indicator">AUTO KICK</span>
-        </div>
-        <div class="touch-group">
-          <div class="touch-label">OFFENSE <small>5-ROD + 3-ROD</small></div>
-          <div id="pad-home-offense" class="control-pad" role="application" aria-label="Offense rod pad"></div>
-          <span class="auto-kick-indicator">AUTO KICK</span>
-        </div>
-      </section>
-
       <section id="setup-dialog" class="overlay" role="dialog" aria-modal="true" aria-labelledby="game-title">
         <div class="setup-card">
           <div class="setup-art">
@@ -105,7 +92,7 @@
             <div class="setup-intro">
               <span class="eyebrow">FULL-SIZE TABLE SOCCER</span>
               <h1 id="game-title">The table is yours.</h1>
-              <p>Defense links the goalie and two-man rod; offense links the five-man and three-man rods. The nearest pair lights up as the ball enters its field. Move the mouse up/down to position the pair and left/right to set its swing. W/D slides defense; E/F slides offense. The kicker swings automatically when the ball enters its front or back quadrant. A ball in either lateral quadrant will not trigger a kick, so you can set up a side pass. On phones, turn landscape and drag with one or two fingers to position the linked pairs.</p>
+              <p>Hover any rod or handle to take control of that rod. Move the mouse up/down to slide it and left/right to set the foot. Left-click to make a forward stroke; the ball's position at impact and the wall bounce shape forward and bank shots. Pulling back as the ball arrives can cushion it, and a lateral slide can line up a pass to another kicker. W/D slides defense; E/F slides offense. On phones, turn landscape, touch any part of a rod to take control, drag to position it, then tap the rod to kick.</p>
             </div>
             <section class="online-lobby" aria-labelledby="online-title">
               <div class="online-heading"><div><span class="eyebrow">PLAY ACROSS DEVICES</span><h2 id="online-title">Create or join a lobby</h2></div><span class="online-signal"><i></i> LIVE TABLE</span></div>
@@ -162,7 +149,7 @@
                 <span class="field-label">PLAYER LINEUP</span>
                 <div id="player-fields" class="player-fields"></div>
               </div>
-              <div class="role-note"><span class="role-icon">↔</span><span><strong>Set your shape before kickoff.</strong> Drag each handle or hold its key pair to place a rod. During play, the lit rod follows the ball into its field; move the mouse forward/back anywhere on screen to slide it. Gamepad and touch pads still move defense and offense as linked groups.</span></div>
+              <div class="role-note"><span class="role-icon">↔</span><span><strong>Control the rod you touch.</strong> Hover over a rod or handle to take it, move the mouse up/down to slide and left/right to set the foot, then left-click for a forward or bank shot. On phones, touch any part of a rod to take control, drag to position it, then tap the rod to kick. Small backward adjustments can cushion a rolling ball so you can pass to another row.</span></div>
               <button class="start-button" type="submit">START LOCAL MATCH <span>→</span></button>
               <p class="setup-footnote">Full-adult Tornado-size reference: cabinet 56 × 30 × 36 in; playfield 47.5 × 27 in. The figures are scaled to 135 mm, ball to 34 mm and goal mouth modeled at 210 × 75 mm. Table brands vary.</p>
             </form>
@@ -179,7 +166,7 @@
           <div class="rule-grid">
             <article><b>01 · Start</b><p>Official-style play starts from the center five-man row. After a goal, the team that conceded restarts.</p></article>
             <article><b>02 · Score</b><p>A goal counts after the ball fully crosses the goal line. This game also requires a foosman touch after each serve.</p></article>
-            <article><b>03 · Rods</b><p>Position the linked defense or offense pair. Front/back contact swings automatically; lateral contact leaves room to settle or pass the ball.</p></article>
+            <article><b>03 · Rods</b><p>Hover a rod or handle to control it. Move to position the rod and set its foot; left-click to kick. On phones, touch any part of a rod, drag to position, then tap the rod to kick. A controlled touch can settle the ball for a pass or bank shot.</p></article>
             <article><b>04 · Time</b><p>Competition limits: 10 seconds on the five-man rod, 15 seconds on three-man and goalie rods. The game shows the active row.</p></article>
             <article><b>05 · Spin</b><p>Spinning a rod more than 360° before or after contact is illegal in ITSF matchplay. Rod turns here are capped below that limit.</p></article>
             <article><b>06 · Doubles</b><p>Partners split into defense (goalie + two-man) and offense (five-man + three-man). They swap roles after each game.</p></article>

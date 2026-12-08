@@ -20,8 +20,8 @@ export class FoosballInput {
   constructor() {
     this.keys = new Set();
     this.previousPadButtons = new Map();
-    this.pointerGroups = { HOME: { defense: null, offense: null }, AWAY: { defense: null, offense: null } };
     this.onServe = null;
+    this.onKick = null;
     window.addEventListener('keydown', (event) => this.keyDown(event));
     window.addEventListener('keyup', (event) => this.keys.delete(event.key.toLowerCase()));
     window.addEventListener('blur', () => this.keys.clear());
@@ -38,35 +38,6 @@ export class FoosballInput {
     if (key === ' ') event.preventDefault();
   }
 
-  attachPad(team, group, pad) {
-    const input = { slide: 0, tilt: 0 };
-    this.pointerGroups[team][group] = input;
-    const update = (event) => {
-      const box = pad.getBoundingClientRect();
-      input.slide = Math.max(-1, Math.min(1, ((event.clientX - box.left) / box.width - 0.5) * 2));
-      input.tilt = Math.max(-1, Math.min(1, -((event.clientY - box.top) / box.height - 0.5) * 2));
-      pad.style.setProperty('--pad-x', `${50 + input.slide * 28}%`);
-      pad.style.setProperty('--pad-y', `${50 - input.tilt * 28}%`);
-    };
-    pad.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      pad.setPointerCapture(event.pointerId);
-      update(event);
-    });
-    pad.addEventListener('pointermove', (event) => {
-      if (pad.hasPointerCapture(event.pointerId)) update(event);
-    });
-    const release = (event) => {
-      if (pad.hasPointerCapture(event.pointerId)) pad.releasePointerCapture(event.pointerId);
-      input.slide = 0;
-      input.tilt = 0;
-      pad.style.setProperty('--pad-x', '50%');
-      pad.style.setProperty('--pad-y', '50%');
-    };
-    pad.addEventListener('pointerup', release);
-    pad.addEventListener('pointercancel', release);
-  }
-
   gamepadGroups() {
     const output = { HOME: { defense: emptyGroup(), offense: emptyGroup() }, AWAY: { defense: emptyGroup(), offense: emptyGroup() } };
     const pads = navigator.getGamepads?.() || [];
@@ -79,6 +50,10 @@ export class FoosballInput {
       output[team].defense.tilt = -dead(pad.axes[1]);
       output[team].offense.slide = dead(pad.axes[2]);
       output[team].offense.tilt = -dead(pad.axes[3]);
+      const kickPressed = !!pad.buttons[0]?.pressed;
+      const kickKey = `kick${index}`;
+      if (kickPressed && !this.previousPadButtons.get(kickKey)) this.onKick?.(team, this.nearestPadGroup(output[team]));
+      this.previousPadButtons.set(kickKey, kickPressed);
       if (pad.buttons[9]?.pressed && !this.previousPadButtons.get(`serve${index}`)) this.onServe?.(team, pad.axes[0] || 0, pad.axes[1] || 0);
       this.previousPadButtons.set(`serve${index}`, !!pad.buttons[9]?.pressed);
     }
@@ -97,9 +72,8 @@ export class FoosballInput {
     for (const team of ['HOME', 'AWAY']) {
       for (const group of ['defense', 'offense']) {
         const map = PLAYER_KEYS[team][group];
-        const pointer = this.pointerGroups[team][group];
-        output[team][group].slide = pointer?.slide || (pads[team][group].slide || axis(map.negative, map.positive));
-        output[team][group].tilt = pointer?.tilt || (pads[team][group].tilt || axis(map.tiltNegative, map.tiltPositive));
+        output[team][group].slide = pads[team][group].slide || axis(map.negative, map.positive);
+        output[team][group].tilt = pads[team][group].tilt || axis(map.tiltNegative, map.tiltPositive);
       }
     }
     output.rods = {};
