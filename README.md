@@ -17,3 +17,10 @@ python -m http.server 8000
 - `assets/foosball-table.blend` is the editable Blender source scene.
 - `tools/render_promo.py` renders the motion-poster reel from the artwork and game track. Use `-- --preview` to render a still preview.
 - The editable 3D source is `assets/foosball-table.blend`; its runtime model is `assets/foosball-table.glb`.
+
+## Rules and online rooms
+
+- `rules.html` is the public game guide with controls, lobby formats, game rules, and links to the current ITSF rule index and English Standard Matchplay Rules PDF.
+- Online rooms use the PlayButterflyFx Worker Durable Object at `/foosball/api/room` and `/foosball/room/<CODE>`. The host simulates the match and relays rod inputs and state snapshots to guests.
+- Room formats are two-player singles, three-player tag rotation, three players plus a bot in doubles, and four-player doubles. Open seats can be filled with bots before the host starts.
+- The browser simulation remains playable locally in Solo vs Bot and same-device modes.

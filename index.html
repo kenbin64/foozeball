@@ -100,7 +100,7 @@
         <div class="setup-card">
           <div class="setup-art">
             <span class="sun-disc"></span><span class="art-line art-line-one"></span><span class="art-line art-line-two"></span>
-            <div class="art-copy"><small>THE REC-ROOM CLASSIC</small><strong>FOOSBALL<br>FEVER '76</strong><span>ROLL THE BALL. OWN THE TABLE.</span><a class="promo-reel-link" href="./assets/foosball-promo.mp4" target="_blank" rel="noopener">▶ WATCH THE PROMO</a></div>
+            <div class="art-copy"><small>THE REC-ROOM CLASSIC</small><strong>FOOSBALL<br>FEVER '76</strong><span>ROLL THE BALL. OWN THE TABLE.</span><a class="promo-reel-link" href="./assets/foosball-promo.mp4" target="_blank" rel="noopener">▶ WATCH THE PROMO</a><a class="setup-rules-link" href="./rules.html">Read the rules and controls ↗</a></div>
           </div>
           <div class="setup-content">
             <div class="setup-intro">
@@ -108,6 +108,28 @@
               <h1 id="game-title">The table is yours.</h1>
               <p>Pick your lineup, then use the warm-up to place every rod before kickoff. Drag a gold handle forward/back to set its starting position; move left/right to set its swivel. On phones, play in landscape and touch two separate handles to control two rods at once. Drag up/down to slide, move sideways slowly to swivel, or flick sideways quickly to kick. During mouse play, W/D slides the goalie independently while the mouse controls the live rod, so you can guard goal and work the ball at once. Swiveling back lifts the men so the ball can roll laterally to a teammate. Right click is a fast kick, left click a soft kick, and Space shoots straight.</p>
             </div>
+            <section class="online-lobby" aria-labelledby="online-title">
+              <div class="online-heading"><div><span class="eyebrow">PLAY ACROSS DEVICES</span><h2 id="online-title">Create or join a lobby</h2></div><span class="online-signal"><i></i> LIVE TABLE</span></div>
+              <p class="online-copy">Choose singles, four-player doubles, doubles with a bot in the fourth position, or tag rotation. In doubles, each teammate controls either defense or offense. Open seats can be filled with bots.</p>
+              <div class="online-create-fields">
+                <label><span class="field-label">ONLINE FORMAT</span><select id="online-format">
+                  <option value="singles">2 players · singles</option>
+                  <option value="three-tag">3 players · two play, tag partners rotate</option>
+                  <option value="three-bot">3 players + bot · doubles roles</option>
+                  <option value="doubles">4 players · doubles roles</option>
+                </select></label>
+                <label><span class="field-label">YOUR NAME</span><input id="online-name" maxlength="16" value="Player" autocomplete="nickname"></label>
+                <label><span class="field-label">AVATAR</span><select id="online-avatar" aria-label="Your online avatar"><option>🐯</option><option>🦊</option><option>🐺</option><option>🦅</option><option>🐻</option><option>🤖</option><option>⚽</option><option>🏆</option></select></label>
+              </div>
+              <div class="online-actions"><button id="create-room-button" class="online-button" type="button">CREATE LOBBY</button><span class="online-or">OR JOIN WITH CODE</span><label class="code-entry"><span class="visually-hidden">Room code</span><input id="join-room-code" maxlength="5" placeholder="ABCDE" autocomplete="off" autocapitalize="characters"></label><button id="join-room-button" class="online-button secondary" type="button">JOIN</button></div>
+              <p id="online-status" class="online-status" role="status" aria-live="polite">Free online play. No account needed.</p>
+              <div id="room-lobby" class="room-lobby is-hidden">
+                <div class="room-invite"><div><small>ROOM CODE</small><strong id="room-code-value">-----</strong></div><button id="copy-room-link" class="online-button secondary" type="button">COPY INVITE LINK</button></div>
+                <p id="room-invite-copy" class="room-invite-copy">Send the link or code to your friends.</p>
+                <ol id="room-seat-list" class="room-seat-list" aria-label="Lobby players"></ol>
+                <div class="room-host-actions"><button id="leave-room-button" class="online-button secondary" type="button">LEAVE LOBBY</button><button id="fill-bots-button" class="online-button secondary" type="button">FILL OPEN SEATS WITH BOTS</button><button id="start-online-button" class="online-button" type="button" disabled>START MATCH</button></div>
+              </div>
+            </section>
             <form id="setup-form">
               <div class="form-row">
                 <label class="field-label" for="mode-select">PLAY MODE</label>
@@ -142,7 +164,7 @@
                 <div id="player-fields" class="player-fields"></div>
               </div>
               <div class="role-note"><span class="role-icon">↔</span><span><strong>Set your shape before kickoff.</strong> Drag each handle or hold its key pair to place a rod. During play, the lit rod follows the ball into its field; move the mouse forward/back anywhere on screen to slide it. Gamepad and touch pads still move defense and offense as linked groups.</span></div>
-              <button class="start-button" type="submit">STEP UP TO THE TABLE <span>→</span></button>
+              <button class="start-button" type="submit">START LOCAL MATCH <span>→</span></button>
               <p class="setup-footnote">Full-adult Tornado-size reference: cabinet 56 × 30 × 36 in; playfield 47.5 × 27 in. The figures are scaled to 135 mm, ball to 34 mm and goal mouth modeled at 210 × 75 mm. Table brands vary.</p>
             </form>
           </div>
@@ -154,7 +176,7 @@
           <button class="modal-close" id="close-rules" type="button" aria-label="Close rules">×</button>
           <span class="eyebrow">HOW TO PLAY</span>
           <h2 id="rules-title">Standard matchplay</h2>
-          <p class="modal-lead">The standard setup uses an 8-rod, 1–2–3–5 formation on each team, with the two five-man rows meeting at midfield. This scene uses a full adult Tornado-size reference cabinet (56 × 30 × 36 in) and a 47.5 × 27 in playfield.</p>
+          <p class="modal-lead">A standard table has eight player rods total. Each side controls a goalie, two-man defense, five-man midfield, and three-man attack. This scene uses a full adult Tornado-size reference cabinet (56 × 30 × 36 in) and a 47.5 × 27 in playfield.</p>
           <div class="rule-grid">
             <article><b>01 · Start</b><p>Official-style play starts from the center five-man row. After a goal, the team that conceded restarts.</p></article>
             <article><b>02 · Score</b><p>A goal counts after the ball fully crosses the goal line. This game also requires a foosman touch after each serve.</p></article>
@@ -163,7 +185,8 @@
             <article><b>05 · Spin</b><p>Spinning a rod more than 360° before or after contact is illegal in ITSF matchplay. Rod turns here are capped below that limit.</p></article>
             <article><b>06 · Doubles</b><p>Partners split into defense (goalie + two-man) and offense (five-man + three-man). They swap roles after each game.</p></article>
           </div>
-          <p class="casual-note">The side-hole drag serve and randomized serve are casual options. Use the center kickoff for ITSF-style starts. Practice scenarios are for trying shots, banks, corner returns and soft handoffs.</p>
+          <p class="casual-note">The side-hole drag serve and randomized serve are casual options. Use the center kickoff for ITSF-style starts. Practice scenarios are for trying shots, banks, corner returns and soft handoffs. This game does not enforce every tournament rule or referee penalty.</p>
+          <a class="official-rules-link" href="./rules.html">Read the complete game guide and rule notes ↗</a>
           <a class="official-rules-link" href="https://www.tablesoccer.org/rules/" target="_blank" rel="noreferrer">Open the current ITSF rules ↗</a>
         </div>
       </section>

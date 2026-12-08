@@ -35,6 +35,33 @@ export class MatchRules {
     });
   }
 
+  restore(state) {
+    if (!state || typeof state !== 'object') return;
+    this.mode = state.mode || 'solo';
+    this.target = Math.max(1, Number(state.target) || 5);
+    this.gamesToWin = Math.max(1, Number(state.gamesToWin) || 2);
+    this.points = {
+      HOME: Math.max(0, Number(state.points?.HOME) || 0),
+      AWAY: Math.max(0, Number(state.points?.AWAY) || 0),
+    };
+    this.games = {
+      HOME: Math.max(0, Number(state.games?.HOME) || 0),
+      AWAY: Math.max(0, Number(state.games?.AWAY) || 0),
+    };
+    this.server = state.server === 'AWAY' ? 'AWAY' : 'HOME';
+    this.round = Math.max(0, Number(state.round) || 0);
+    this.rolesSwapped = state.rolesSwapped === true;
+    this.finished = state.finished === true;
+    this.lastScorer = state.lastScorer || '';
+    this.playerNames = Array.isArray(state.playerNames) ? state.playerNames.map(player => ({
+      name: String(player?.name || 'Player').slice(0, 18),
+      avatar: String(player?.avatar || '⚽'),
+      bot: player?.bot === true,
+      seat: Number.isInteger(player?.seat) ? player.seat : undefined,
+    })) : [];
+    this.emit();
+  }
+
   goal(scoringTeam) {
     if (this.finished) return { ignored: true };
     const conceding = scoringTeam === 'HOME' ? 'AWAY' : 'HOME';
@@ -60,8 +87,12 @@ export class MatchRules {
   nextThreePlayerRound() {
     if (this.mode !== 'three') return;
     this.round += 1;
-    this.configure({ mode: 'three', target: this.target, gamesToWin: this.gamesToWin, playerNames: this.playerNames });
-    this.round += 1;
+    this.points = { HOME: 0, AWAY: 0 };
+    this.games = { HOME: 0, AWAY: 0 };
+    this.lastScorer = '';
+    this.server = 'HOME';
+    this.rolesSwapped = false;
+    this.finished = false;
     this.emit();
   }
 }
