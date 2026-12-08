@@ -9,11 +9,9 @@ const PLAYER_KEYS = {
   },
 };
 
-const HOME_ROD_KEYS = {
-  HOME_GOALIE: ['w', 'd'],
-  HOME_DEFENSE: ['e', 'f'],
-  HOME_MIDFIELD: ['r', 'g'],
-  HOME_ATTACK: ['t', 'h'],
+const GROUP_ROD_KEYS = {
+  defense: ['w', 'd'],
+  offense: ['e', 'f'],
 };
 
 const emptyGroup = () => ({ slide: 0, tilt: 0, strike: false });
@@ -138,7 +136,8 @@ export class FoosballInput {
         this.queued[team][group] = false;
       }
     }
-    output.rods = Object.fromEntries(Object.entries(HOME_ROD_KEYS).map(([rod, [negative, positive]]) => [rod, axis(negative, positive)]));
+    output.rods = {};
+    output.groupRodSlide = Object.fromEntries(Object.entries(GROUP_ROD_KEYS).map(([group, [negative, positive]]) => [group, axis(negative, positive)]));
     this._previousStrikes = this._previousStrikes || { HOME: { defense: false, offense: false }, AWAY: { defense: false, offense: false } };
     for (const team of ['HOME', 'AWAY']) {
       for (const group of ['defense', 'offense']) this._previousStrikes[team][group] = this.keys.has(PLAYER_KEYS[team][group].strike);

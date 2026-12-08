@@ -268,7 +268,7 @@ export class FoosballPhysics {
 
     if (Math.abs(v.x) + Math.abs(v.z) < 0.065 && Math.abs(v.y) < 0.04) {
       this.slowTime += dt;
-      if (this.slowTime > 2.2) {
+      if (this.slowTime > 5) {
         this.state = 'dead';
         callbacks.onDeadBall?.(this.lastHit);
       }
