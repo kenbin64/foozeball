@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
-import { TABLE, ROD_LAYOUT, FoosballPhysics } from './physics.js';
+import { TABLE, ROD_LAYOUT, FoosballPhysics, autoKickPlan } from './physics.js';
 import { MatchRules } from './rules.js';
 import { FoosballInput } from './input.js';
 import { GameAudio } from './audio.js';
@@ -372,6 +372,7 @@ function makeRows(model) {
       kickMode: '',
       kickModeTimer: 0,
       kickDirection: 1,
+      autoKickArmed: true,
       aiCooldown: 0,
       aiOffset: 0,
       activeGlow: makeRodGlow(object, definition.team),
@@ -566,7 +567,6 @@ function beginTouchRodPointer(event, point, row, warmup = false) {
     row,
     x: point.x,
     y: point.y,
-    moveDistance: 0,
     warmup,
   });
   if (warmup) {
@@ -680,6 +680,36 @@ function kickRow(row, mode = 'hard', strength = 1, direction = 1) {
   audio.rod(mode === 'soft' ? 3.5 : mode === 'flick' ? 3 + flickPower * 5 : 7.5);
 }
 
+function autoKickRow(row) {
+  if (physics.state !== 'live' || physics.position.y > TABLE.fieldY + 0.125 || !row.figures.length || row.kickTimer > 0 || row.aiCooldown > 0) return;
+  const theta = row.object.rotation.z;
+  const face = row.team === 'HOME' ? 1 : -1;
+  const dxLocal = face * 0.011;
+  const dyLocal = -0.087;
+  let nearest = null;
+  for (const figure of row.figures) {
+    const footX = row.object.position.x + dxLocal * Math.cos(theta) - dyLocal * Math.sin(theta);
+    const lateral = figure.position.z + row.object.position.z;
+    const dx = physics.position.x - footX;
+    const dz = physics.position.z - lateral;
+    const distance = Math.hypot(dx, dz);
+    if (!nearest || distance < nearest.distance) nearest = { dx, dz, distance };
+  }
+  if (!nearest) return;
+  if (nearest.distance > 0.22) {
+    row.autoKickArmed = true;
+    return;
+  }
+  if (!row.autoKickArmed) return;
+  const speed = Math.hypot(physics.velocity.x, physics.velocity.z);
+  const kickRange = 0.12 + Math.min(speed, 4.2) * 0.025;
+  if (nearest.distance > kickRange) return;
+  const plan = autoKickPlan(nearest.dx * face, nearest.dz, row.rodType);
+  if (!plan) return;
+  row.autoKickArmed = false;
+  kickRow(row, 'normal', 1, plan.direction);
+}
+
 function kickSwingAngle(row) {
   const progress = THREE.MathUtils.clamp(1 - row.kickTimer / row.kickDuration, 0, 1);
   const smooth = (value) => value * value * (3 - 2 * value);
@@ -723,6 +753,7 @@ function setRowsToNeutral() {
     row.kickTimer = 0;
     row.kickMode = '';
     row.kickModeTimer = 0;
+    row.autoKickArmed = true;
     row.kickDirection = 1;
     row.aiCooldown = 0;
     row.aiOffset = 0;
@@ -776,7 +807,7 @@ function startPracticeScenario(scenario) {
   restartTimer = 0;
   if (scenario === 'power-roll') {
     physics.startPractice({ x: -0.26, z: -0.02 }, { x: 3.05, y: 0.02, z: 0.24 });
-    setServeLabel('PRACTICE · power roll — hold the defense and strike the return', false);
+    setServeLabel('PRACTICE · position the defense for an automatic return', false);
   } else if (scenario === 'bank-shot') {
     physics.startPractice({ x: 0.20, z: 0.16 }, { x: 1.45, y: 0.05, z: 2.0 }, 8.5);
     setServeLabel('PRACTICE · bank shot — watch the side-wall rebound', false);
@@ -822,22 +853,20 @@ function startGame(config = readSetup()) {
   else if (scenario === 'random') setupServePosition('HOME', 'random');
   else setupServePosition('HOME', serveKind(scenario));
   byId('control-hint').innerHTML = `
-    <span class="hint-key">LEFT CLICK</span> regular hit · <span class="hint-key">RIGHT CLICK</span> hard hit ·
-    <span class="hint-key">SPACE</span> straight hit · <span class="hint-key">MOUSE ↑↓</span> slide active pair ·
-    <span class="hint-key">MOUSE ←→</span> set swing · <span class="hint-key">W/D</span> defense pair · <span class="hint-key">E/F</span> offense pair`;
+    <span class="hint-key">MOUSE ↑↓</span> position active pair · <span class="hint-key">MOUSE ←→</span> set swing ·
+    <span class="hint-key">W/D</span> defense pair · <span class="hint-key">E/F</span> offense pair · <span class="hint-key">AUTO KICK</span> front/back quadrants`;
   if (scenario === 'random') showToast('Random serve. A foosman must touch the ball before a goal can count.');
 }
 
 function localNetworkControls(sampled) {
   const assignment = networkAssignment();
   const controls = {
-    HOME: { defense: { slide: 0, tilt: 0, strike: false }, offense: { slide: 0, tilt: 0, strike: false } },
-    AWAY: { defense: { slide: 0, tilt: 0, strike: false }, offense: { slide: 0, tilt: 0, strike: false } },
+    HOME: { defense: { slide: 0, tilt: 0 }, offense: { slide: 0, tilt: 0 } },
+    AWAY: { defense: { slide: 0, tilt: 0 }, offense: { slide: 0, tilt: 0 } },
     rods: {},
     groupRodSlide: { defense: 0, offense: 0 },
-    globalStrike: '',
   };
-  if (!assignment) { input.consumeGlobalStrike(); return controls; }
+  if (!assignment) return controls;
   for (const group of assignment.groups) {
     controls[assignment.team][group] = { ...sampled.HOME[group] };
     controls.groupRodSlide[group] = sampled.groupRodSlide?.[group] || 0;
@@ -847,7 +876,6 @@ function localNetworkControls(sampled) {
     const source = row.id.replace(/^HOME_/, '');
     controls.rods[`${assignment.team}_${source}`] = sampled.rods?.[`HOME_${source}`] || 0;
   }
-  if (input.consumeGlobalStrike()) controls.globalStrike = assignment.team;
   return controls;
 }
 
@@ -882,6 +910,7 @@ function networkInputPacket() {
       kickMode: row.kickMode || '',
       kickModeTimer: row.kickModeTimer || 0,
       kickTimer: row.kickTimer || 0,
+      autoKickArmed: row.autoKickArmed !== false,
     })) : [],
   };
 }
@@ -905,6 +934,7 @@ function applyRemoteInputs() {
       row.kickMode = ['soft', 'normal', 'hard', 'straight', 'flick'].includes(state.kickMode) ? state.kickMode : '';
       row.kickModeTimer = Number.isFinite(state.kickModeTimer) ? THREE.MathUtils.clamp(state.kickModeTimer, 0, 0.8) : 0;
       row.kickTimer = Number.isFinite(state.kickTimer) ? THREE.MathUtils.clamp(state.kickTimer, 0, 0.8) : 0;
+      if (typeof state.autoKickArmed === 'boolean') row.autoKickArmed = state.autoKickArmed;
       row.manualTurnSpeed = 0;
       if (Math.abs(row.angularVelocity) > 2.4 || Math.abs(row.object.position.z - oldZ) > 0.002) audio.rod(Math.max(Math.abs(row.angularVelocity), Math.abs(row.object.position.z - oldZ) * 14, Math.abs(row.object.rotation.z - oldAngle) * 10));
     }
@@ -920,7 +950,7 @@ function createNetworkSnapshot() {
     },
     rows: rods.map(row => ({ id: row.id, z: row.object.position.z, angle: row.object.rotation.z,
       omega: row.angularVelocity || 0, kickMode: row.kickMode || '', kickModeTimer: row.kickModeTimer || 0,
-      kickTimer: row.kickTimer || 0 })),
+      kickTimer: row.kickTimer || 0, autoKickArmed: row.autoKickArmed !== false })),
     match: gameInfo,
     paused,
     restartTimer,
@@ -954,6 +984,7 @@ function applyNetworkSnapshot(snapshot, restoreHost = false) {
       row.kickTimer = Number(state.kickTimer) || 0;
       row.kickMode = state.kickMode || '';
       row.kickModeTimer = Number(state.kickModeTimer) || 0;
+      if (typeof state.autoKickArmed === 'boolean') row.autoKickArmed = state.autoKickArmed;
     }
   }
   if (snapshot.match) match.restore(snapshot.match);
@@ -1114,34 +1145,20 @@ function applyAI(dt) {
         }
         const target = row.baseZ + row.aiOffset;
         row.object.position.z += THREE.MathUtils.clamp(target - row.object.position.z, -speed * dt, speed * dt);
-        const nearestFigure = row.figures.slice().sort((a, b) => Math.abs(a.position.z + row.object.position.z - physics.position.z) - Math.abs(b.position.z + row.object.position.z - physics.position.z))[0];
-        const safeToKick = row.rodType !== 'goalie' || !towardOwnGoal;
-        if (safeToKick && nearestFigure && Math.abs(row.object.position.x - physics.position.x) < 0.05
-          && Math.abs(nearestFigure.position.z + row.object.position.z - physics.position.z) < 0.038
-          && row.aiCooldown <= 0) kickRow(row);
       }
     }
   }
 }
 
 function animateRows(dt, controls) {
-  const globalStrike = controls.globalStrike ?? (physics.state === 'live' ? input.consumeGlobalStrike() : '');
   const assignment = networkAssignment();
   const keyTeam = assignment?.team || selectedControlTeam;
-  if (globalStrike && physics.state === 'live' && (globalStrike !== 'AWAY' || currentConfig?.mode !== 'solo')) {
-    const permitted = rods.filter(row => row.team === globalStrike && (!networkSession || canControlRod(row)));
-    const active = permitted.includes(activeControlByTeam[globalStrike]) ? activeControlByTeam[globalStrike] : null;
-    const possessed = activeRod?.team === globalStrike && permitted.includes(activeRod) ? activeRod : null;
-    const selected = active || possessed || permitted.sort((a, b) => Math.abs(a.object.position.x - physics.position.x) - Math.abs(b.object.position.x - physics.position.x))[0];
-    if (selected) kickRow(selected, globalStrike === 'HOME' ? 'straight' : 'hard');
-  }
   for (const team of ['HOME', 'AWAY']) {
     for (const group of ['defense', 'offense']) {
       const botGroup = isNetworkBotGroup(team, group);
       const groupRows = rods.filter((row) => row.team === team && row.group === group);
       if (!groupRows.length) continue;
-      const control = botGroup ? { slide: 0, tilt: 0, strike: false } : controls[team][group];
-      if (control.strike && physics.state === 'live') kickRow(closestRow(team, group));
+      const control = botGroup ? { slide: 0, tilt: 0 } : controls[team][group];
       const linkedSlide = control.slide * groupRows[0].slideRange;
       const groupKeySlide = controls.groupRodSlide?.[group] || 0;
       const sharedControl = linkedRodControls[team][group];
@@ -1192,6 +1209,7 @@ function animateRows(dt, controls) {
         row.angularVelocity = dt > 0 ? (row.object.rotation.z - oldAngle) / dt : 0;
         if (Math.abs(row.angularVelocity) > 2.4 || Math.abs(row.object.position.z - oldSlide) > 0.002) audio.rod(Math.max(Math.abs(row.angularVelocity), Math.abs(row.object.position.z - oldSlide) * 14));
         row.previousAngle = row.object.rotation.z;
+        autoKickRow(row);
       }
     }
   }
@@ -1399,7 +1417,6 @@ canvas.addEventListener('pointerdown', (event) => {
     const row = mouseControlRow(point);
     if (row) {
       event.preventDefault();
-      kickRow(row, event.button === 2 ? 'hard' : 'normal');
       audio.unlock();
       return;
     }
@@ -1434,7 +1451,6 @@ canvas.addEventListener('pointermove', (event) => {
   if (touchControl) {
     const dx = point.x - touchControl.x;
     const dy = point.y - touchControl.y;
-    touchControl.moveDistance += Math.hypot(dx, dy);
     const row = touchControl.row;
     if (touchControl.warmup) {
       row.manualSlide = THREE.MathUtils.clamp(row.manualSlide + dy * 0.0028, -row.slideRange, row.slideRange);
@@ -1508,10 +1524,6 @@ canvas.addEventListener('pointermove', (event) => {
 function releasePointer(event) {
   const touchControl = touchRodPointers.get(event.pointerId);
   if (touchControl) {
-    if (!touchControl.warmup && event.type !== 'pointercancel' && touchControl.moveDistance < 14) {
-      kickRow(touchControl.row, 'normal');
-      audio.unlock();
-    }
     touchRodPointers.delete(event.pointerId);
     if (!touchRodPointers.size && pointerMode === 'touch-rod') pointerMode = '';
     updateActiveRodGlow();
@@ -1581,8 +1593,8 @@ function startServeFromGamepad(team, x, y) {
 }
 input.onServe = startServeFromGamepad;
 
-input.attachPad('HOME', 'defense', byId('pad-home-defense'), byId('strike-home-defense'));
-input.attachPad('HOME', 'offense', byId('pad-home-offense'), byId('strike-home-offense'));
+input.attachPad('HOME', 'defense', byId('pad-home-defense'));
+input.attachPad('HOME', 'offense', byId('pad-home-offense'));
 
 const gameStage = byId('game-stage');
 const footerActions = byId('footer-actions');
@@ -1925,10 +1937,6 @@ function loop(now) {
       if (restartTimer > 0) {
         restartTimer -= dt;
         if (restartTimer <= 0 && physics.state === 'serve' && !networkSession && currentConfig?.mode === 'solo' && serveTeam === 'AWAY') defaultServe('AWAY');
-      }
-      if (physics.state === 'serve') {
-        const globalTeam = controls.globalStrike ?? input.consumeGlobalStrike();
-        if (globalTeam === serveTeam) defaultServe(serveTeam);
       }
     } else if (physics.state === 'live') {
       updateControlRows();

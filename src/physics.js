@@ -31,6 +31,28 @@ const ROWS = [
 
 export const ROD_LAYOUT = ROWS;
 
+export function kickQuadrant(forward, lateral) {
+  const frontBack = Math.abs(forward);
+  const sideToSide = Math.abs(lateral);
+  if (frontBack < 1e-8 && sideToSide < 1e-8) return 'front';
+  if (frontBack > sideToSide) return forward >= 0 ? 'front' : 'back';
+  return lateral >= 0 ? 'right' : 'left';
+}
+
+export function autoKickPlan(forward, lateral) {
+  const quadrant = kickQuadrant(forward, lateral);
+  if (quadrant === 'left' || quadrant === 'right') return null;
+  return { quadrant, direction: quadrant === 'front' ? 1 : -1 };
+}
+
+export function protectGoalieShot(vx, team, rodType) {
+  if (rodType !== 'goalie') return vx;
+  const ownGoalDirection = team === 'HOME' ? -1 : 1;
+  return vx * ownGoalDirection > 0
+    ? -ownGoalDirection * Math.max(0.45, Math.abs(vx) * 0.45)
+    : vx;
+}
+
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
@@ -240,6 +262,7 @@ export class FoosballPhysics {
           v.x += nx * impulse;
           v.y += ny * impulse;
           v.z += nz * impulse;
+          v.x = protectGoalieShot(v.x, row.team, row.rodType);
           this.spinY = clamp(this.spinY + (v.z - footVx * 0.15) * 1.9, -22, 22);
           // A straight-line strike deliberately sheds lateral velocity and
           // side spin at first contact; regular hard/soft swings keep their English.

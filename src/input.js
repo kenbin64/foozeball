@@ -1,11 +1,11 @@
 const PLAYER_KEYS = {
   HOME: {
-    defense: { negative: null, positive: null, tiltNegative: null, tiltPositive: null, strike: null },
-    offense: { negative: null, positive: null, tiltNegative: null, tiltPositive: null, strike: null },
+    defense: { negative: null, positive: null, tiltNegative: null, tiltPositive: null },
+    offense: { negative: null, positive: null, tiltNegative: null, tiltPositive: null },
   },
   AWAY: {
-    defense: { negative: 'arrowup', positive: 'arrowdown', tiltNegative: 'u', tiltPositive: 'o', strike: 'b' },
-    offense: { negative: 'arrowleft', positive: 'arrowright', tiltNegative: 'n', tiltPositive: 'm', strike: '/' },
+    defense: { negative: 'arrowup', positive: 'arrowdown', tiltNegative: 'u', tiltPositive: 'o' },
+    offense: { negative: 'arrowleft', positive: 'arrowright', tiltNegative: 'n', tiltPositive: 'm' },
   },
 };
 
@@ -14,17 +14,14 @@ const GROUP_ROD_KEYS = {
   offense: ['e', 'f'],
 };
 
-const emptyGroup = () => ({ slide: 0, tilt: 0, strike: false });
+const emptyGroup = () => ({ slide: 0, tilt: 0 });
 
 export class FoosballInput {
   constructor() {
     this.keys = new Set();
-    this.queued = { HOME: { defense: false, offense: false }, AWAY: { defense: false, offense: false } };
-    this.globalStrikeTeam = '';
     this.previousPadButtons = new Map();
     this.pointerGroups = { HOME: { defense: null, offense: null }, AWAY: { defense: null, offense: null } };
     this.onServe = null;
-    this.onSpin = null;
     window.addEventListener('keydown', (event) => this.keyDown(event));
     window.addEventListener('keyup', (event) => this.keys.delete(event.key.toLowerCase()));
     window.addEventListener('blur', () => this.keys.clear());
@@ -38,26 +35,10 @@ export class FoosballInput {
     if (this.isEditable(event.target)) return;
     const key = event.key.toLowerCase();
     this.keys.add(key);
-    if (!event.repeat && key === ' ') {
-      this.globalStrikeTeam = 'HOME';
-      event.preventDefault();
-    }
-    if (!event.repeat && key === 'enter') {
-      this.globalStrikeTeam = 'AWAY';
-      event.preventDefault();
-    }
-    for (const team of ['HOME', 'AWAY']) {
-      for (const group of ['defense', 'offense']) {
-        if (key === PLAYER_KEYS[team][group].strike && !event.repeat) {
-          this.queued[team][group] = true;
-          event.preventDefault();
-        }
-      }
-    }
-    if (key === ' ' || key === 'enter') event.preventDefault();
+    if (key === ' ') event.preventDefault();
   }
 
-  attachPad(team, group, pad, strikeButton) {
+  attachPad(team, group, pad) {
     const input = { slide: 0, tilt: 0 };
     this.pointerGroups[team][group] = input;
     const update = (event) => {
@@ -84,10 +65,6 @@ export class FoosballInput {
     };
     pad.addEventListener('pointerup', release);
     pad.addEventListener('pointercancel', release);
-    strikeButton?.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      this.queued[team][group] = true;
-    });
   }
 
   gamepadGroups() {
@@ -102,16 +79,9 @@ export class FoosballInput {
       output[team].defense.tilt = -dead(pad.axes[1]);
       output[team].offense.slide = dead(pad.axes[2]);
       output[team].offense.tilt = -dead(pad.axes[3]);
-      const previous = this.previousPadButtons.get(index) || false;
-      const pressed = !!pad.buttons[0]?.pressed;
-      if (pressed && !previous) this.globalStrikeTeam = team;
-      if (pad.buttons[1]?.pressed) this.onSpin?.(team, 1);
-      if (pad.buttons[2]?.pressed) this.onSpin?.(team, -1);
-      this.previousPadButtons.set(index, pressed);
       if (pad.buttons[9]?.pressed && !this.previousPadButtons.get(`serve${index}`)) this.onServe?.(team, pad.axes[0] || 0, pad.axes[1] || 0);
       this.previousPadButtons.set(`serve${index}`, !!pad.buttons[9]?.pressed);
     }
-    output.globalStrikeTeam = this.globalStrikeTeam;
     return output;
   }
 
@@ -130,30 +100,10 @@ export class FoosballInput {
         const pointer = this.pointerGroups[team][group];
         output[team][group].slide = pointer?.slide || (pads[team][group].slide || axis(map.negative, map.positive));
         output[team][group].tilt = pointer?.tilt || (pads[team][group].tilt || axis(map.tiltNegative, map.tiltPositive));
-        const keyPressed = this.keys.has(map.strike);
-        const wasPressed = !!this._previousStrikes?.[team]?.[group];
-        output[team][group].strike = this.queued[team][group] || (keyPressed && !wasPressed);
-        this.queued[team][group] = false;
       }
     }
     output.rods = {};
     output.groupRodSlide = Object.fromEntries(Object.entries(GROUP_ROD_KEYS).map(([group, [negative, positive]]) => [group, axis(negative, positive)]));
-    this._previousStrikes = this._previousStrikes || { HOME: { defense: false, offense: false }, AWAY: { defense: false, offense: false } };
-    for (const team of ['HOME', 'AWAY']) {
-      for (const group of ['defense', 'offense']) this._previousStrikes[team][group] = this.keys.has(PLAYER_KEYS[team][group].strike);
-    }
     return output;
-  }
-
-  consumeStrike(team, group) {
-    const value = this.queued[team][group];
-    this.queued[team][group] = false;
-    return value;
-  }
-
-  consumeGlobalStrike() {
-    const team = this.globalStrikeTeam;
-    this.globalStrikeTeam = '';
-    return team;
   }
 }
