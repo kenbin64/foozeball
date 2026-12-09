@@ -59,6 +59,10 @@ function limitBallSpeed(velocity) {
   }
 }
 
+function hasFiniteBallState(position, velocity, spinY) {
+  return [position.x, position.y, position.z, velocity.x, velocity.y, velocity.z, spinY].every(Number.isFinite);
+}
+
 function applyRollingFriction(velocity, deceleration, dt) {
   const speed = Math.hypot(velocity.x, velocity.z);
   if (speed <= 1e-8) return;
@@ -114,6 +118,12 @@ export class FoosballPhysics {
   step(dt, rows, callbacks = {}) {
     if (this.state !== 'live') return;
     const { position: p, velocity: v } = this;
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    if (!hasFiniteBallState(p, v, this.spinY)) {
+      this.state = 'off-table';
+      callbacks.onOffTable?.();
+      return;
+    }
     const radius = TABLE.ballRadius;
     const halfL = TABLE.fieldLength / 2;
     const halfW = TABLE.fieldWidth / 2;
@@ -125,10 +135,21 @@ export class FoosballPhysics {
     v.x -= curve * v.z * dt;
     v.x *= Math.exp(-0.018 * dt);
     v.z *= Math.exp(-0.018 * dt);
+    if (!hasFiniteBallState(p, v, this.spinY)) {
+      this.state = 'off-table';
+      callbacks.onOffTable?.();
+      return;
+    }
+
     limitBallSpeed(v);
     p.x += v.x * dt;
     p.y += v.y * dt;
     p.z += v.z * dt;
+    if (!hasFiniteBallState(p, v, this.spinY)) {
+      this.state = 'off-table';
+      callbacks.onOffTable?.();
+      return;
+    }
 
     // The four small return ramps lift the ball at the corners and send it back in.
     const ramp = cornerRampHeight(p.x, p.z);
@@ -265,6 +286,11 @@ export class FoosballPhysics {
       }
     }
 
+    if (!hasFiniteBallState(p, v, this.spinY)) {
+      this.state = 'off-table';
+      callbacks.onOffTable?.();
+      return;
+    }
     limitBallSpeed(v);
 
     if (p.y > TABLE.wallTop + 0.07

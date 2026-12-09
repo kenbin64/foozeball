@@ -315,6 +315,7 @@ function makeBall() {
   mesh.name = 'LIVE_TOURNAMENT_BALL';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
   scene.add(mesh);
   ballMesh = mesh;
   serveArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(), 0.24, 0xffd16b, 0.045, 0.024);
@@ -508,6 +509,15 @@ function mouseControlRow(point) {
   return null;
 }
 
+function activeMouseControlRow() {
+  const team = networkSession ? networkAssignment()?.team : selectedControlTeam;
+  const active = team ? activeControlByTeam[team] : null;
+  if (active && canControlRod(active)) return active;
+  return [...activeControlRows]
+    .filter((row) => canControlRod(row))
+    .sort((a, b) => rowDistance(a) - rowDistance(b))[0] || null;
+}
+
 function moveSelectedRod(row, dx, dy, turnSensitivity = MOUSE_TURN_SENSITIVITY) {
   if (!row) return;
   row.manualSlide = THREE.MathUtils.clamp(row.manualSlide + dy * 0.0028, -row.slideRange, row.slideRange);
@@ -593,7 +603,10 @@ function loadScene() {
 
 function syncBall() {
   if (!ballMesh) return;
-  ballMesh.position.set(physics.position.x, physics.position.y, physics.position.z);
+  ballMesh.visible = true;
+  const { x, y, z } = physics.position;
+  if (![x, y, z].every(Number.isFinite)) return;
+  ballMesh.position.set(x, y, z);
 }
 
 function rowDistance(row) {
@@ -698,12 +711,12 @@ function setupServePosition(team, kind) {
   const side = team === 'HOME' ? 1 : -1;
   if (kind === 'manual') {
     physics.reset({ x: 0, z: side * (TABLE.width / 2 - TABLE.ballRadius * 0.45) }, 'serve');
-    setServeLabel('WARM-UP · drag any handle to position rods, then serve from the side hole', true);
+    setServeLabel('WARM-UP · position the rods, then right-click to serve or drag the ball to aim', true);
   } else {
     physics.reset({ x: 0, z: 0 }, 'serve');
     const label = kind === 'official'
-      ? 'WARM-UP · position rods, then drag the center ball to launch'
-      : 'WARM-UP · position rods, then click to release a random fair serve';
+      ? 'WARM-UP · right-click for a center kickoff or drag the ball to aim'
+      : 'WARM-UP · right-click to release a random fair serve';
     setServeLabel(label, true);
   }
   serveTeam = team;
@@ -780,7 +793,7 @@ function startGame(config = readSetup()) {
   else setupServePosition('HOME', serveKind(scenario));
   byId('control-hint').innerHTML = `
     <span class="hint-key">HOVER ROD</span> take control · <span class="hint-key">MOUSE ↑↓</span> slide · <span class="hint-key">MOUSE ←→</span> set foot ·
-    <span class="hint-key">LEFT CLICK</span> kick · <span class="hint-key">W/D</span> defense · <span class="hint-key">E/F</span> offense`;
+    <span class="hint-key">LEFT CLICK</span> active rod kick · <span class="hint-key">RIGHT CLICK</span> serve · <span class="hint-key">W/D</span> defense · <span class="hint-key">E/F</span> offense`;
   if (scenario === 'random') showToast('Random serve. A foosman must touch the ball before a goal can count.');
 }
 
@@ -1209,6 +1222,11 @@ function resetForRestart(team, reason) {
   updateControlRows();
   showToast(reason);
   if (isPracticeScenario()) {
+    if (reason.startsWith('Ball off the table')) {
+      setRowsToNeutral();
+      startPracticeScenario(currentConfig.scenario);
+      return;
+    }
     restartTimer = 0.65;
     restartPractice = true;
     setMatchStatus('PRACTICE', true);
@@ -1327,13 +1345,31 @@ canvas.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
       pointerMode = 'serve';
-      pointerStart = { originX: point.x, originY: point.y, currentX: point.x, currentY: point.y, dx: 0, dy: 0 };
+      pointerStart = { button: event.button, originX: point.x, originY: point.y, currentX: point.x, currentY: point.y, dx: 0, dy: 0 };
       previousStroke = null;
       strokeTurn = 0;
       strokeDistance = 0;
       audio.unlock();
       return;
     }
+  }
+  if (event.button === 2 && physics.state === 'serve') {
+    if (networkSession && networkAssignment()?.team !== serveTeam) return;
+    const screenBall = projectBallToScreen();
+    if (Math.hypot(point.x - screenBall.x, point.y - screenBall.y) < 64) {
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      pointerMode = 'serve';
+      pointerStart = { button: event.button, originX: point.x, originY: point.y, currentX: point.x, currentY: point.y, dx: 0, dy: 0 };
+      previousStroke = null;
+      strokeTurn = 0;
+      strokeDistance = 0;
+      audio.unlock();
+    } else {
+      event.preventDefault();
+      defaultServe();
+    }
+    return;
   }
   if (event.pointerType === 'touch' && physics.state === 'serve') {
     const row = rowAtHandlePoint(point);
@@ -1353,9 +1389,10 @@ canvas.addEventListener('pointerdown', (event) => {
       return;
     }
     const row = mouseControlRow(point);
-    if (row) {
+    const kickTarget = row || activeMouseControlRow();
+    if (kickTarget) {
       event.preventDefault();
-      if (event.button === 0) kickRow(row, 'normal', 1, 1);
+      if (event.button === 0) kickRow(kickTarget, 'normal', 1, 1);
       audio.unlock();
       return;
     }
@@ -1487,11 +1524,13 @@ function releasePointer(event) {
     const dx = pointerStart.dx;
     const dy = pointerStart.dy;
     const distance = Math.hypot(dx, dy);
-    if (distance > 12) {
+    if (event.type !== 'pointercancel' && distance > 12) {
       const power = THREE.MathUtils.clamp(0.55 + distance * 0.014, 0.65, 4.6);
       const direction = new THREE.Vector3(dx, 0, dy * (serveTeam === 'HOME' ? 1 : -1)).normalize();
       const spin = THREE.MathUtils.clamp(strokeTurn * 4.8, -22, 22);
       launchServeVector(serveTeam, direction.x * power, direction.z * power, spin);
+    } else if (event.type !== 'pointercancel' && pointerStart.button === 2) {
+      defaultServe();
     }
     serveArrow.visible = false;
   }

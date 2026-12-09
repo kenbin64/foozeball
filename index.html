@@ -57,17 +57,17 @@
         <div class="match-center">
           <span class="live-indicator"><i></i><span id="match-status">READY TO PLAY</span></span>
           <div class="score-target"><span>RACE TO <b id="target-label">5</b></span><span class="divider">·</span><span>BEST OF <b id="format-label">3</b></span></div>
-          <div id="serve-label" class="serve-label">Drag from the ball to serve</div>
+          <div id="serve-label" class="serve-label">Right-click to serve · drag the ball to aim</div>
           <button id="serve-touch" class="serve-touch" type="button">TAP TO SERVE</button>
         </div>
       </header>
 
       <div class="bottom-hud">
         <div class="control-hint" id="control-hint">
-          <span class="hint-key">HOVER ROD</span> take control · <span class="hint-key">MOUSE ↑↓</span> slide · <span class="hint-key">MOUSE ←→</span> set foot · <span class="hint-key">LEFT CLICK</span> kick · <span class="hint-key">W/D</span> defense · <span class="hint-key">E/F</span> offense
+          <span class="hint-key">HOVER ROD</span> take control · <span class="hint-key">MOUSE ↑↓</span> slide · <span class="hint-key">MOUSE ←→</span> set foot · <span class="hint-key">LEFT CLICK</span> active rod kick · <span class="hint-key">RIGHT CLICK</span> serve · <span class="hint-key">W/D</span> defense · <span class="hint-key">E/F</span> offense
         </div>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
-        <div class="camera-tip"><span class="desktop-tip">Hover a rod or handle to control it · left click to kick</span><span class="phone-tip">Touch any part of a rod to take control · drag to position · tap the rod to kick</span></div>
+        <div class="camera-tip"><span class="desktop-tip">Hover a rod or handle to control it · left click the active rod to kick · right click to serve</span><span class="phone-tip">Touch any part of a rod to take control · drag to position · tap the rod to kick</span></div>
         <div class="footer-controls">
           <button id="mobile-menu-button" class="mobile-menu-button chrome-button icon-button" type="button" aria-label="Open game menu" aria-expanded="false" aria-controls="footer-actions">☰</button>
           <div id="footer-actions" class="top-actions">
@@ -92,7 +92,7 @@
             <div class="setup-intro">
               <span class="eyebrow">FULL-SIZE TABLE SOCCER</span>
               <h1 id="game-title">The table is yours.</h1>
-              <p>Hover any rod or handle to take control of that rod. Move the mouse up/down to slide it and left/right to set the foot. Left-click to make a forward stroke; the ball's position at impact and the wall bounce shape forward and bank shots. Pulling back as the ball arrives can cushion it, and a lateral slide can line up a pass to another kicker. W/D slides defense; E/F slides offense. On phones, turn landscape, touch any part of a rod to take control, drag to position it, then tap the rod to kick.</p>
+              <p>Hover a rod or handle to take control of it. Move the mouse up/down to slide and left/right to set the foot. Left-click to kick the highlighted active rod, or right-click to serve; right-click and drag from the ball to aim the serve. Pulling back as the ball arrives can cushion it, and a lateral slide can line up a pass to another kicker. W/D slides defense; E/F slides offense. On phones, turn landscape, touch any part of a rod to take control, drag to position it, then tap the rod to kick.</p>
             </div>
             <section class="online-lobby" aria-labelledby="online-title">
               <div class="online-heading"><div><span class="eyebrow">PLAY ACROSS DEVICES</span><h2 id="online-title">Create or join a lobby</h2></div><span class="online-signal"><i></i> LIVE TABLE</span></div>
@@ -149,7 +149,7 @@
                 <span class="field-label">PLAYER LINEUP</span>
                 <div id="player-fields" class="player-fields"></div>
               </div>
-              <div class="role-note"><span class="role-icon">↔</span><span><strong>Control the rod you touch.</strong> Hover over a rod or handle to take it, move the mouse up/down to slide and left/right to set the foot, then left-click for a forward or bank shot. On phones, touch any part of a rod to take control, drag to position it, then tap the rod to kick. Small backward adjustments can cushion a rolling ball so you can pass to another row.</span></div>
+              <div class="role-note"><span class="role-icon">↔</span><span><strong>Control the rod you touch.</strong> Hover over a rod or handle to take it, move the mouse up/down to slide and left/right to set the foot, then left-click to kick the highlighted active rod. Right-click to serve, or right-click and drag from the ball to aim. On phones, touch any part of a rod to take control, drag to position it, then tap the rod to kick. Small backward adjustments can cushion a rolling ball so you can pass to another row.</span></div>
               <button class="start-button" type="submit">START LOCAL MATCH <span>→</span></button>
               <p class="setup-footnote">Full-adult Tornado-size reference: cabinet 56 × 30 × 36 in; playfield 47.5 × 27 in. The figures are scaled to 135 mm, ball to 34 mm and goal mouth modeled at 210 × 75 mm. Table brands vary.</p>
             </form>
@@ -166,7 +166,7 @@
           <div class="rule-grid">
             <article><b>01 · Start</b><p>Official-style play starts from the center five-man row. After a goal, the team that conceded restarts.</p></article>
             <article><b>02 · Score</b><p>A goal counts after the ball fully crosses the goal line. This game also requires a foosman touch after each serve.</p></article>
-            <article><b>03 · Rods</b><p>Hover a rod or handle to control it. Move to position the rod and set its foot; left-click to kick. On phones, touch any part of a rod, drag to position, then tap the rod to kick. A controlled touch can settle the ball for a pass or bank shot.</p></article>
+            <article><b>03 · Rods</b><p>Hover a rod or handle to control it. Move to position the rod and set its foot; left-click to kick the highlighted active rod. Right-click to serve and drag from the ball to aim. On phones, touch any part of a rod, drag to position, then tap the rod to kick. A controlled touch can settle the ball for a pass or bank shot.</p></article>
             <article><b>04 · Time</b><p>Competition limits: 10 seconds on the five-man rod, 15 seconds on three-man and goalie rods. The game shows the active row.</p></article>
             <article><b>05 · Spin</b><p>Spinning a rod more than 360° before or after contact is illegal in ITSF matchplay. Rod turns here are capped below that limit.</p></article>
             <article><b>06 · Doubles</b><p>Partners split into defense (goalie + two-man) and offense (five-man + three-man). They swap roles after each game.</p></article>
