@@ -233,8 +233,8 @@ export class FoosballPhysics {
       }
     }
 
-    // Approximate rigid contacts at each figure's lower striking foot. The foot
-    // sweeps with the rod, so angular speed contributes the real shot impulse.
+    // Approximate rigid contacts at each figure's lower striking foot. Rotation
+    // and lateral rod travel contribute only the momentum they actually carry.
     for (const row of rows) {
       if (!row.object || row.object.visible === false) continue;
       const theta = row.object.rotation.z;
@@ -260,7 +260,8 @@ export class FoosballPhysics {
         // drives the shot; the restitution resolves the ball/figure contact.
         const footVx = -omega * dyLocal * Math.cos(theta);
         const footVy = omega * dxLocal * Math.cos(theta);
-        const relative = (v.x - footVx) * nx + (v.y - footVy) * ny + v.z * nz;
+        const footVz = row.slideVelocity || 0;
+        const relative = (v.x - footVx) * nx + (v.y - footVy) * ny + (v.z - footVz) * nz;
         p.x = footX + nx * (contactRadius + 0.0003);
         p.y = footY + ny * (contactRadius + 0.0003);
         p.z = lateral + nz * (contactRadius + 0.0003);

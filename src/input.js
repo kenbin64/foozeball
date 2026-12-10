@@ -1,20 +1,15 @@
-const PLAYER_KEYS = {
+const PLAYER_CONTROLLER_KEYS = {
   HOME: {
-    defense: { negative: null, positive: null, tiltNegative: null, tiltPositive: null },
-    offense: { negative: null, positive: null, tiltNegative: null, tiltPositive: null },
+    slide: { negative: 'w', positive: 's' },
+    tilt: { negative: 'a', positive: 'd' },
   },
   AWAY: {
-    defense: { negative: 'arrowup', positive: 'arrowdown', tiltNegative: 'u', tiltPositive: 'o' },
-    offense: { negative: 'arrowleft', positive: 'arrowright', tiltNegative: 'n', tiltPositive: 'm' },
+    slide: { negative: 'arrowup', positive: 'arrowdown' },
+    tilt: { negative: 'arrowleft', positive: 'arrowright' },
   },
 };
 
-const GROUP_ROD_KEYS = {
-  defense: ['w', 'd'],
-  offense: ['e', 'f'],
-};
-
-const emptyGroup = () => ({ slide: 0, tilt: 0 });
+const emptyController = () => ({ slide: 0, tilt: 0 });
 
 export class FoosballInput {
   constructor() {
@@ -38,46 +33,38 @@ export class FoosballInput {
     if (key === ' ') event.preventDefault();
   }
 
-  gamepadGroups() {
-    const output = { HOME: { defense: emptyGroup(), offense: emptyGroup() }, AWAY: { defense: emptyGroup(), offense: emptyGroup() } };
+  gamepadControllers() {
+    const output = { HOME: emptyController(), AWAY: emptyController() };
     const pads = navigator.getGamepads?.() || [];
     for (let index = 0; index < Math.min(2, pads.length); index++) {
       const pad = pads[index];
       if (!pad) continue;
       const team = index === 0 ? 'HOME' : 'AWAY';
       const dead = (axis) => Math.abs(axis || 0) < 0.15 ? 0 : axis;
-      output[team].defense.slide = dead(pad.axes[0]);
-      output[team].defense.tilt = -dead(pad.axes[1]);
-      output[team].offense.slide = dead(pad.axes[2]);
-      output[team].offense.tilt = -dead(pad.axes[3]);
+      output[team].slide = dead(pad.axes[0]);
+      output[team].tilt = -dead(pad.axes[1]);
+
       const kickPressed = !!pad.buttons[0]?.pressed;
       const kickKey = `kick${index}`;
-      if (kickPressed && !this.previousPadButtons.get(kickKey)) this.onKick?.(team, this.nearestPadGroup(output[team]));
+      if (kickPressed && !this.previousPadButtons.get(kickKey)) this.onKick?.(team);
       this.previousPadButtons.set(kickKey, kickPressed);
-      if (pad.buttons[9]?.pressed && !this.previousPadButtons.get(`serve${index}`)) this.onServe?.(team, pad.axes[0] || 0, pad.axes[1] || 0);
-      this.previousPadButtons.set(`serve${index}`, !!pad.buttons[9]?.pressed);
+      const servePressed = !!pad.buttons[9]?.pressed;
+      if (servePressed && !this.previousPadButtons.get(`serve${index}`)) {
+        this.onServe?.(team, pad.axes[0] || 0, pad.axes[1] || 0);
+      }
+      this.previousPadButtons.set(`serve${index}`, servePressed);
     }
     return output;
-  }
-
-  nearestPadGroup(groups) {
-    return Math.abs(groups.defense.tilt) + Math.abs(groups.defense.slide)
-      >= Math.abs(groups.offense.tilt) + Math.abs(groups.offense.slide) ? 'defense' : 'offense';
   }
 
   sample() {
-    const pads = this.gamepadGroups();
-    const output = { HOME: { defense: emptyGroup(), offense: emptyGroup() }, AWAY: { defense: emptyGroup(), offense: emptyGroup() } };
+    const controllers = this.gamepadControllers();
     const axis = (negative, positive) => (this.keys.has(positive) ? 1 : 0) - (this.keys.has(negative) ? 1 : 0);
     for (const team of ['HOME', 'AWAY']) {
-      for (const group of ['defense', 'offense']) {
-        const map = PLAYER_KEYS[team][group];
-        output[team][group].slide = pads[team][group].slide || axis(map.negative, map.positive);
-        output[team][group].tilt = pads[team][group].tilt || axis(map.tiltNegative, map.tiltPositive);
-      }
+      const map = PLAYER_CONTROLLER_KEYS[team];
+      if (!controllers[team].slide) controllers[team].slide = axis(map.slide.negative, map.slide.positive);
+      if (!controllers[team].tilt) controllers[team].tilt = axis(map.tilt.negative, map.tilt.positive);
     }
-    output.rods = {};
-    output.groupRodSlide = Object.fromEntries(Object.entries(GROUP_ROD_KEYS).map(([group, [negative, positive]]) => [group, axis(negative, positive)]));
-    return output;
+    return { controllers };
   }
 }
