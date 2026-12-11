@@ -57,31 +57,55 @@
         <div class="match-center">
           <span class="live-indicator"><i></i><span id="match-status">READY TO PLAY</span></span>
           <div class="score-target"><span>RACE TO <b id="target-label">5</b></span><span class="divider">·</span><span>BEST OF <b id="format-label">3</b></span></div>
-          <div id="serve-label" class="serve-label">Right-click to serve · drag the ball to aim</div>
-          <button id="serve-touch" class="serve-touch" type="button">TAP TO SERVE</button>
+          <div id="serve-label" class="serve-label">Drag from the ball to serve</div>
         </div>
       </header>
 
+      <button id="serve-touch" class="serve-touch" type="button">SERVE BALL</button>
+
       <div class="bottom-hud">
         <div class="control-hint" id="control-hint">
-          <span class="hint-key">HOVER / TOUCH A ROD</span> choose side · <span class="hint-key">↑↓</span> slide all assigned rods · <span class="hint-key">←→</span> pivot together · <span class="hint-key">CLICK / TAP</span> kick near the ball · <span class="hint-key">RIGHT CLICK</span> serve
+          <span class="hint-key">LEFT CLICK</span> serve · drag from the ball to aim · <span class="hint-key">RIGHT CLICK</span> kick in range during play · <span class="hint-key">SPACE</span> straight kick
+          <span class="hint-key">MOUSE</span> position rods in your role · <span class="hint-key">W/D · E/F · R/G · T/H</span> position rods
         </div>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
-        <div class="camera-tip"><span class="desktop-tip">Hover any rod to control every rod assigned to you · move up/down to slide and left/right to pivot · click to kick near the ball</span><span class="phone-tip">Touch any assigned rod to control the set · drag up/down to slide and left/right to pivot · tap to kick near the ball</span></div>
+        <div class="camera-tip"><span class="desktop-tip">Move the mouse in the field · click to serve · drag from the ball to aim · right click kicks in range</span><span class="phone-tip">Two hands · drag left slider to move rods · tap right circle to kick</span></div>
         <div class="footer-controls">
           <button id="mobile-menu-button" class="mobile-menu-button chrome-button icon-button" type="button" aria-label="Open game menu" aria-expanded="false" aria-controls="footer-actions">☰</button>
           <div id="footer-actions" class="top-actions">
             <button id="rules-button" class="chrome-button" type="button">Rules</button>
             <button id="camera-button" class="chrome-button" type="button">Camera: player</button>
             <button id="music-button" class="chrome-button icon-button" type="button" aria-label="Toggle music">♫</button>
+            <button id="settings-button" class="chrome-button icon-button" type="button" aria-label="Open game settings" aria-expanded="false" aria-controls="settings-panel">⚙</button>
             <button id="pause-button" class="chrome-button" type="button">Pause</button>
           </div>
-          <aside id="settings-panel" class="settings-panel" aria-label="Audio controls">
+          <aside id="settings-panel" class="settings-panel" aria-label="Game settings">
+            <label>Serve click
+              <select id="serve-click-select" aria-label="Mouse button to serve">
+                <option value="left">Left click</option>
+                <option value="right">Right click</option>
+              </select>
+            </label>
             <label>Music <input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.25"></label>
             <label>Effects <input id="sfx-volume" type="range" min="0" max="1" step="0.01" value="0.72"></label>
           </aside>
         </div>
       </div>
+      <section class="mobile-game-controls" aria-label="Two hand mobile controls">
+        <div class="mobile-slide-control">
+          <span class="mobile-control-label">MOVE</span>
+          <div id="mobile-rod-slider" class="mobile-rod-slider" role="slider" tabindex="0"
+            aria-label="Move your assigned rods forward and back" aria-orientation="vertical"
+            aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+            <span class="mobile-rod-slider-thumb" aria-hidden="true"></span>
+          </div>
+          <span id="mobile-control-scope" class="mobile-control-note">ALL RODS</span>
+        </div>
+        <button id="mobile-kick-button" class="mobile-kick-button" type="button" aria-label="Kick with the rod in the ball's playing zone">
+          <span aria-hidden="true">↗</span><strong>KICK</strong>
+        </button>
+      </section>
+
       <section id="setup-dialog" class="overlay" role="dialog" aria-modal="true" aria-labelledby="game-title">
         <div class="setup-card">
           <div class="setup-art">
@@ -92,18 +116,20 @@
             <div class="setup-intro">
               <span class="eyebrow">FULL-SIZE TABLE SOCCER</span>
               <h1 id="game-title">The table is yours.</h1>
-              <p>Hover a rod or handle to take control of the rods assigned to your side or role. Move the mouse up/down to slide every controlled rod through its full rail, and left/right to pivot them together. Click to kick with the rod nearest the ball, or right-click to serve; right-click and drag from the ball to aim the serve. W/S slides the rods and A/D pivots them for the HOME side. On phones, turn landscape, touch any controlled rod, then drag up/down or left/right to move the set.</p>
+              <p>Pick your lineup, then use the warm-up to place every rod before kickoff. Drag a gold handle forward/back to set its starting position; move left/right to set its swivel. On phones, play in landscape with two hands: drag the left slider to move all your rods forward and back, and tap the right circle to kick the rod whose playing zone contains the ball. On desktop, move the mouse anywhere over the playing field to position rods in your role. Left-click serves by default; choose right-click in Settings if you prefer. Drag from the ball to aim, and right-click kicks the rod in range during play. Swiveling back lifts the men so the ball can roll laterally to a teammate.</p>
             </div>
             <section class="online-lobby" aria-labelledby="online-title">
               <div class="online-heading"><div><span class="eyebrow">PLAY ACROSS DEVICES</span><h2 id="online-title">Create or join a lobby</h2></div><span class="online-signal"><i></i> LIVE TABLE</span></div>
-              <p class="online-copy">Choose singles, four-player doubles, doubles with a bot in the fourth position, or tag rotation. In doubles, each teammate controls a defense or offense group, and one controller moves every rod in that group. Open seats can be filled with bots.</p>
+              <p class="online-copy">Choose singles, three-player split sides, four-player doubles, doubles with a bot in the fourth position, or tag rotation. A single-side slider moves every rod; split-role players each control defense or offense.</p>
               <div class="online-create-fields">
                 <label><span class="field-label">ONLINE FORMAT</span><select id="online-format">
                   <option value="singles">2 players · singles</option>
+                  <option value="three-split">3 players · one side solo, one side doubles</option>
                   <option value="three-tag">3 players · two play, tag partners rotate</option>
                   <option value="three-bot">3 players + bot · doubles roles</option>
                   <option value="doubles">4 players · doubles roles</option>
                 </select></label>
+                <label id="online-three-side-field" class="is-hidden"><span class="field-label">ONE-PLAYER SIDE</span><select id="online-three-single-side"><option value="HOME" selected>HOME · HOST DEFAULT</option><option value="AWAY">AWAY</option></select></label>
                 <label><span class="field-label">YOUR NAME</span><input id="online-name" maxlength="16" value="Player" autocomplete="nickname"></label>
                 <label><span class="field-label">AVATAR</span><select id="online-avatar" aria-label="Your online avatar"><option>🐯</option><option>🦊</option><option>🐺</option><option>🦅</option><option>🐻</option><option>🤖</option><option>⚽</option><option>🏆</option></select></label>
               </div>
@@ -122,12 +148,15 @@
                 <select id="mode-select">
                   <option value="solo">Solo vs bot</option>
                   <option value="singles">2 players · singles</option>
-                  <option value="three">3 players · rotate one out</option>
+                  <option value="three">3 players · one side solo, one side doubles</option>
                   <option value="doubles">4 players · doubles teams</option>
                 </select>
               </div>
               <div class="form-row" id="bot-options">
                 <label><span class="field-label">BOT LEVEL</span><select id="difficulty-select"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label>
+              </div>
+              <div class="form-row is-hidden" id="local-three-side-field">
+                <label><span class="field-label">ONE-PLAYER SIDE</span><select id="local-three-single-side"><option value="HOME" selected>HOME · PLAYER 1 DEFAULT</option><option value="AWAY">AWAY</option></select></label>
               </div>
               <div class="form-row two-columns">
                 <label><span class="field-label">POINTS PER GAME</span><select id="target-select"><option value="5" selected>5 points</option><option value="7">7 points</option><option value="10">10 points</option></select></label>
@@ -149,7 +178,7 @@
                 <span class="field-label">PLAYER LINEUP</span>
                 <div id="player-fields" class="player-fields"></div>
               </div>
-              <div class="role-note"><span class="role-icon">↔</span><span><strong>One controller moves every assigned rod.</strong> Hover over or touch any rod to choose your side or role. Move up/down to slide the rods together and left/right to pivot them together. Click or tap to kick with the rod nearest the ball. Right-click to serve, or right-click and drag from the ball to aim.</span></div>
+              <div class="role-note"><span class="role-icon">↔</span><span><strong>Set your shape before kickoff.</strong> Drag each handle or hold its key pair to place a rod. During play, move the mouse anywhere over the field to slide the rods in your role. On phones, drag the left slider to move all rods for a full-side player or that player's assigned defense/offense rods; tap KICK on the right when the ball enters their playing zone.</span></div>
               <button class="start-button" type="submit">START LOCAL MATCH <span>→</span></button>
               <p class="setup-footnote">Full-adult Tornado-size reference: cabinet 56 × 30 × 36 in; playfield 47.5 × 27 in. The figures are scaled to 135 mm, ball to 34 mm and goal mouth modeled at 210 × 75 mm. Table brands vary.</p>
             </form>
@@ -166,7 +195,7 @@
           <div class="rule-grid">
             <article><b>01 · Start</b><p>Official-style play starts from the center five-man row. After a goal, the team that conceded restarts.</p></article>
             <article><b>02 · Score</b><p>A goal counts after the ball fully crosses the goal line. This game also requires a foosman touch after each serve.</p></article>
-            <article><b>03 · Rods</b><p>Hover or touch any rod assigned to you. Move up/down to slide every assigned rod through its full rail, and left/right to pivot them together. Click or tap to kick with the rod nearest the ball. Right-click to serve and drag from the ball to aim.</p></article>
+            <article><b>03 · Rods</b><p>Full-side players slide all four rods together, each within its own travel range. Doubles partners split defense (goalie + two-man) and offense (five-man + three-man). A kick button swings only the controlled rod whose playing zone contains the ball.</p></article>
             <article><b>04 · Time</b><p>Competition limits: 10 seconds on the five-man rod, 15 seconds on three-man and goalie rods. The game shows the active row.</p></article>
             <article><b>05 · Spin</b><p>Spinning a rod more than 360° before or after contact is illegal in ITSF matchplay. Rod turns here are capped below that limit.</p></article>
             <article><b>06 · Doubles</b><p>Partners split into defense (goalie + two-man) and offense (five-man + three-man). They swap roles after each game.</p></article>

@@ -50,19 +50,31 @@ button { color: inherit; }
 .divider { color: var(--gold); }
 .serve-label { margin-top: 5px; color: #f1c96b; font-size: 9px; font-weight: 700; letter-spacing: .05em; }
 .bottom-hud { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; min-height: 60px; padding: 7px 16px; display: flex; gap: 12px; justify-content: space-between; align-items: center; background: rgba(9,10,15,.94); border-top: 1px solid rgba(255,255,255,.08); color: #d5cbb6; text-shadow: 0 1px 5px #08090e; }
-.serve-touch { position: relative; z-index: 4; left: auto; bottom: auto; transform: none; display: none; min-width: 180px; min-height: 38px; margin: 6px auto 0; padding: 0 20px; border: 1px solid rgba(255,220,142,.66); border-radius: 30px; background: rgba(122,80,34,.88); color: #fff0c8; cursor: pointer; font: 700 11px var(--font-display); letter-spacing: .14em; box-shadow: 0 5px 22px rgba(0,0,0,.34), 0 0 18px rgba(231,184,75,.17); pointer-events: auto; }
+.serve-touch { position: absolute; z-index: 5; top: calc(50% + 44px); left: 50%; display: none; min-width: 180px; min-height: 42px; margin: 0; padding: 0 20px; transform: translate(-50%,-50%); border: 1px solid rgba(255,220,142,.78); border-radius: 30px; background: rgba(122,80,34,.9); color: #fff0c8; cursor: pointer; font: 700 11px var(--font-display); letter-spacing: .14em; box-shadow: 0 5px 22px rgba(0,0,0,.44), 0 0 22px rgba(231,184,75,.24); pointer-events: auto; }
 .serve-touch.is-visible { display: block; }
 .control-hint { max-width: min(48vw, 560px); display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; font-size: 9px; }
 .hint-key { margin-left: 8px; padding: 4px 6px; border: 1px solid rgba(255,255,255,.22); border-radius: 4px; background: rgba(12,15,19,.58); color: #f6db92; font: 700 8px var(--font-body); letter-spacing: .06em; }
 .camera-tip { display: none; font-size: 9px; color: #c4b8a3; }
 .phone-tip { display: none; }
+.mobile-game-controls { position: absolute; z-index: 4; inset: 0; display: none; align-items: center; justify-content: space-between; padding: 0 14px; pointer-events: none; }
+.mobile-slide-control { display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; }
+.mobile-control-label, .mobile-control-note { color: #f2e7d1; font: 800 8px var(--font-display); letter-spacing: .13em; text-shadow: 0 1px 6px #08090e; }
+.mobile-control-note { color: #b9ae98; font-size: 7px; }
+.mobile-rod-slider { --slide-position: 50%; position: relative; width: 76px; height: min(42vh, 220px); min-height: 112px; border: 1px solid rgba(244,218,161,.3); border-radius: 25px; background: rgba(12,15,19,.35); touch-action: none; user-select: none; cursor: ns-resize; outline: none; }
+.mobile-rod-slider::before { content: ''; position: absolute; top: 12px; bottom: 12px; left: 50%; width: 8px; transform: translateX(-50%); border: 1px solid rgba(255,245,219,.18); border-radius: 6px; background: linear-gradient(180deg, rgba(231,184,75,.34), rgba(255,255,255,.1) 48%, rgba(60,154,123,.38)); }
+.mobile-rod-slider:focus-visible { border-color: rgba(255,218,133,.9); box-shadow: 0 0 0 2px rgba(231,184,75,.22); }
+.mobile-rod-slider-thumb { position: absolute; z-index: 1; top: var(--slide-position); left: 50%; width: 46px; height: 32px; transform: translate(-50%,-50%); border: 1px solid rgba(255,232,177,.82); border-radius: 12px; background: linear-gradient(145deg, #f4d77d, #bd843f); box-shadow: 0 3px 12px rgba(0,0,0,.48), inset 0 1px rgba(255,255,255,.4); pointer-events: none; }
+.mobile-kick-button { width: 78px; height: 78px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid rgba(255,224,153,.78); border-radius: 50%; background: radial-gradient(circle at 34% 24%, #e0aa61, #a84e37 72%); color: #fff4d6; font: 800 10px var(--font-display); letter-spacing: .1em; box-shadow: 0 5px 18px rgba(0,0,0,.45), 0 0 19px rgba(204,105,70,.23); touch-action: none; user-select: none; pointer-events: auto; cursor: pointer; }
+.mobile-kick-button span { font: 700 19px/1 var(--font-body); }
+.mobile-kick-button:active, .mobile-kick-button.is-pressed { transform: scale(.94); filter: brightness(1.18); }
 .footer-controls { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
 .mobile-menu-button { display: none; }
 .settings-panel { position: absolute; z-index: 5; right: 0; bottom: 64px; width: 230px; padding: 12px; display: none; flex-direction: column; gap: 10px; background: rgba(17,19,24,.97); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 12px 32px rgba(0,0,0,.38); }
 .settings-panel.is-open { display: flex; }
 .game-stage.is-menu-open .playfield-window, .game-stage.settings-open .playfield-window { bottom: 164px; }
-.settings-panel label { display: grid; grid-template-columns: 58px 1fr; align-items: center; color: var(--soft); font-size: 10px; }
+.settings-panel label { display: grid; grid-template-columns: 74px 1fr; align-items: center; color: var(--soft); font-size: 10px; }
 .settings-panel input { width: 100%; accent-color: var(--gold); }
+.settings-panel select { width: 100%; min-height: 28px; padding: 3px 6px; border: 1px solid rgba(248,232,199,.23); border-radius: 4px; background: #17191e; color: var(--ink); }
 
 .overlay, .modal-overlay { position: absolute; z-index: 10; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(7,8,12,.62); backdrop-filter: blur(7px); transition: opacity .25s; }
 .overlay.is-hidden, .modal-overlay.is-hidden { opacity: 0; pointer-events: none; }
@@ -194,7 +206,7 @@ button { color: inherit; }
   .team-player strong { max-width: clamp(42px, 25vw, 150px); font-size: 10px; }
   .score-number { font-size: 28px; }
   .live-indicator { font-size: 8px; letter-spacing: .05em; }
-  .serve-touch { min-height: 30px; min-width: 142px; margin-top: 3px; padding: 0 12px; font-size: 9px; }
+  .serve-touch { top: 118px; min-height: 30px; min-width: 142px; padding: 0 12px; transform: translateX(-50%); font-size: 9px; }
   .bottom-hud { height: 52px; min-height: 52px; padding: 5px 8px; gap: 6px; }
   .control-hint { display: none; }
   .camera-tip { display: block; flex: 1; text-align: center; font-size: 8px; }
@@ -255,7 +267,7 @@ button { color: inherit; }
   .brand, .top-actions { display: none; }
   .match-center { top: 42px; width: min(270px, 38vw); }
   .score-target, .serve-label { display: none; }
-  .serve-touch { position: absolute; top: 69px; left: 50%; transform: translateX(-50%); min-height: 25px; min-width: 126px; margin: 0; padding: 0 10px; font-size: 8px; }
+  .serve-touch { top: 154px; min-height: 25px; min-width: 126px; padding: 0 10px; font-size: 8px; }
   .team-score { min-height: 46px; padding-top: 3px; padding-bottom: 3px; }
   .bottom-hud { height: 34px; min-height: 34px; padding: 2px 7px; }
   .control-hint { display: none; }
@@ -276,4 +288,13 @@ button { color: inherit; }
   .role-note { margin: 8px 0; padding: 7px; font-size: 8px; }
   .start-button { min-height: 38px; }
   .setup-footnote { display: none; }
+}
+
+@media (orientation: landscape) and (pointer: coarse) {
+  .mobile-game-controls { display: flex; padding-right: max(14px, env(safe-area-inset-right)); padding-left: max(14px, env(safe-area-inset-left)); }
+}
+
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .mobile-rod-slider { height: min(40vh, 150px); min-height: 102px; }
+  .mobile-kick-button { width: 68px; height: 68px; }
 }

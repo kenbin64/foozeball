@@ -22,5 +22,5 @@ python -m http.server 8000
 
 - `rules.html` is the public game guide with controls, lobby formats, game rules, and links to the current ITSF rule index and English Standard Matchplay Rules PDF.
 - Online rooms use the PlayButterflyFx Worker Durable Object at `/foosball/api/room` and `/foosball/room/<CODE>`. The host simulates the match and relays rod inputs and state snapshots to guests.
-- Room formats are two-player singles, three-player tag rotation, three players plus a bot in doubles, and four-player doubles. Open seats can be filled with bots before the host starts.
+- Room formats include two-player singles, three-player split sides (host selects the one-player side, HOME by default), three-player tag rotation, three players plus a bot in doubles, and four-player doubles. Open seats can be filled with bots before the host starts.
 - The browser simulation remains playable locally in Solo vs Bot and same-device modes.

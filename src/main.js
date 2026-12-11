@@ -1,15 +1,28 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { TABLE, ROD_LAYOUT, FoosballPhysics } from './physics.js';
-import { ROD_ANGLE_LIMIT, getKickStroke, kickSweepIntersectsBall } from './kick.js';
 import { MatchRules } from './rules.js';
 import { FoosballInput } from './input.js';
 import { GameAudio } from './audio.js';
 import { FoosballRoomClient } from './network.js';
 
 const byId = (id) => document.getElementById(id);
-const TOUCH_TAP_THRESHOLD = 8;
-const MAX_ROD_SLIDE_SPEED = 1.25;
+const SERVE_MOUSE_BUTTON_KEY = 'foosball-serve-mouse-button';
+function readServeMouseButton() {
+  try {
+    return localStorage.getItem(SERVE_MOUSE_BUTTON_KEY) === 'right' ? 'right' : 'left';
+  } catch {
+    return 'left';
+  }
+}
+
+function serveMouseButtonCode() {
+  return serveMouseButton === 'right' ? 2 : 0;
+}
+
+const ROD_ANGLE_LIMIT = 1.35;
+const MOUSE_TURN_SENSITIVITY = 0.008;
+const TOUCH_TURN_SENSITIVITY = 0.012;
 const canvas = byId('game-canvas');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#10131a');
@@ -77,17 +90,11 @@ const input = new FoosballInput();
 const audio = new GameAudio();
 let loadedScene = null;
 let rods = [];
-let rodControlMeshes = [];
+let rodHandleMeshes = [];
 let activeRod = null;
 let practiceRod = null;
 let selectedMouseRod = null;
 let hoveredRod = null;
-const teamRodControls = Object.fromEntries(['HOME', 'AWAY'].map(team => [team, {
-  slide: 0,
-  angle: 0,
-  active: false,
-}]));
-let selectedControlTeam = 'HOME';
 let activeControlRows = new Set();
 let activeControlByTeam = { HOME: null, AWAY: null };
 const rodRaycaster = new THREE.Raycaster();
@@ -100,6 +107,7 @@ let gameStarted = false;
 let paused = false;
 let currentConfig = null;
 let serveTeam = 'HOME';
+let serveMouseButton = readServeMouseButton();
 let currentPossession = '';
 let possessionSeconds = 0;
 let restartTimer = 0;
@@ -107,13 +115,14 @@ let restartTeam = 'HOME';
 let restartAfterGame = false;
 let restartPractice = false;
 let toastTimer = 0;
+let pendingServeTimer = 0;
+let pendingServeRequestTeam = '';
 let lastFrame = 0;
 let accumulator = 0;
 let pointerMode = '';
 let pointerStart = null;
 const touchRodPointers = new Map();
-let lastMouseX = null;
-let lastMouseY = null;
+let mouseControlActive = false;
 let previousStroke = null;
 let strokeTurn = 0;
 let strokeDistance = 0;
@@ -139,7 +148,7 @@ function playerSlotDefinitions(mode) {
     { id: 'p2', label: 'PLAYER 2 · AWAY', name: 'Player 2', avatar: '🦊' },
   ];
   if (mode === 'three') return [
-    { id: 'p1', label: 'PLAYER 1', name: 'Player 1', avatar: '🐯' },
+    { id: 'p1', label: 'PLAYER 1 · HOST DEFAULT', name: 'Player 1', avatar: '🐯' },
     { id: 'p2', label: 'PLAYER 2', name: 'Player 2', avatar: '🦊' },
     { id: 'p3', label: 'PLAYER 3', name: 'Player 3', avatar: '🐺' },
   ];
@@ -155,11 +164,16 @@ function renderPlayerFields() {
   const mode = byId('mode-select').value;
   const host = byId('player-fields');
   const definitions = playerSlotDefinitions(mode);
+  byId('local-three-side-field').classList.toggle('is-hidden', mode !== 'three');
   host.innerHTML = definitions.map((player) => {
     const options = avatarOptions().map((avatar) => `<option value="${avatar}" ${avatar === player.avatar ? 'selected' : ''}>${avatar}</option>`).join('');
     return `<label class="player-field"><span>${player.label}</span><div class="player-entry"><input id="name-${player.id}" maxlength="18" value="${player.name}" aria-label="${player.label} name"><select id="avatar-${player.id}" aria-label="${player.label} avatar">${options}</select></div></label>`;
   }).join('');
   byId('bot-options').classList.toggle('is-hidden', mode !== 'solo');
+}
+
+function renderOnlineFields() {
+  byId('online-three-side-field').classList.toggle('is-hidden', byId('online-format').value !== 'three-split');
 }
 
 function readSetup() {
@@ -174,6 +188,7 @@ function readSetup() {
     target: Number(byId('target-select').value),
     gamesToWin: Number(byId('format-select').value),
     difficulty: byId('difficulty-select').value,
+    singleSide: byId('local-three-single-side').value,
     players,
   };
 }
@@ -195,10 +210,15 @@ function playerForTeam(info, team) {
       const sitting = players[activeAway === 1 ? 2 : 1];
       return { main: main || { name: 'Player', avatar: '⚽' }, role: team === 'HOME' ? 'ANCHOR · BOTH ROD GROUPS' : `TAG TEAM · ${sitting?.name || '—'} NEXT` };
     }
-    const index = info.round % 3;
-    const main = team === 'HOME' ? players[index] : players[(index + 1) % 3];
-    const sitting = players[(index + 2) % 3];
-    return { main: main || { name: 'Player', avatar: '⚽' }, role: `ROUND ${info.round + 1} · SITS OUT: ${sitting?.name || '—'}` };
+    const singleSide = currentConfig?.singleSide === 'AWAY' ? 'AWAY' : 'HOME';
+    if (team === singleSide) {
+      const soloPlayer = players[singleSide === 'HOME' ? 0 : 1];
+      return { main: soloPlayer || { name: 'Player', avatar: '⚽' }, role: 'SINGLE · BOTH ROD GROUPS' };
+    }
+    const pair = singleSide === 'HOME' ? [players[1], players[2]] : [players[0], players[2]];
+    const defense = info.rolesSwapped ? pair[1] : pair[0];
+    const offense = info.rolesSwapped ? pair[0] : pair[1];
+    return { main: defense || { name: 'Player', avatar: '⚽' }, role: `DEFENSE · ${defense?.name || 'Player'} / OFFENSE · ${offense?.name || 'Player'}` };
   }
   if (info.mode === 'doubles') {
     const teamOffset = team === 'HOME' ? 0 : 2;
@@ -212,6 +232,22 @@ function playerForTeam(info, team) {
   return { main, role: 'SINGLES · BOTH ROD GROUPS' };
 }
 
+function updateMobileControlScope(info = gameInfo) {
+  const node = byId('mobile-control-scope');
+  const slider = byId('mobile-rod-slider');
+  if (!node || !slider) return;
+  let scope = 'ALL RODS';
+  if (networkSession) {
+    const groups = networkAssignment(networkSession.seat, info)?.groups || [];
+    if (groups.length === 1) scope = groups[0].toUpperCase();
+    else if (!groups.length) scope = 'WAITING';
+  } else if (currentConfig?.mode === 'doubles') {
+    scope = info?.rolesSwapped ? 'OFFENSE' : 'DEFENSE';
+  }
+  node.textContent = scope;
+  slider.setAttribute('aria-label', `Move ${scope.toLowerCase()} rods forward and back`);
+}
+
 function networkAssignment(seat = networkSession?.seat, info = gameInfo) {
   return networkSeatAssignment(seat, info);
 }
@@ -219,6 +255,23 @@ function networkAssignment(seat = networkSession?.seat, info = gameInfo) {
 function networkSeatAssignment(seat, info = gameInfo) {
   if (!networkSession || !Number.isInteger(seat) || seat < 0 || !info) return null;
   if (info.mode === 'singles') return seat < 2 ? { team: seat === 0 ? 'HOME' : 'AWAY', groups: ['defense', 'offense'] } : null;
+  if (info.mode === 'three' && currentConfig?.networkFormat === 'three-split') {
+    const singleSide = currentConfig.singleSide === 'AWAY' ? 'AWAY' : 'HOME';
+    const roleGroup = (first) => info.rolesSwapped ? (first === 'defense' ? 'offense' : 'defense') : first;
+    if (seat === 0) return {
+      team: 'HOME',
+      groups: singleSide === 'HOME' ? ['defense', 'offense'] : [roleGroup('defense')],
+    };
+    if (seat === 1) return {
+      team: 'AWAY',
+      groups: singleSide === 'AWAY' ? ['defense', 'offense'] : [roleGroup('defense')],
+    };
+    if (seat === 2) return {
+      team: singleSide === 'HOME' ? 'AWAY' : 'HOME',
+      groups: [roleGroup('offense')],
+    };
+    return null;
+  }
   if (info.mode === 'three' && currentConfig?.networkFormat === 'three-tag') {
     if (seat === 0) return { team: 'HOME', groups: ['defense', 'offense'] };
     const activeSeat = info.round % 2 === 0 ? 1 : 2;
@@ -236,6 +289,7 @@ function networkSeatAssignment(seat, info = gameInfo) {
 
 function renderHud(info = gameInfo) {
   if (!info) return;
+  updateMobileControlScope(info);
   byId('score-home').textContent = String(info.points.HOME);
   byId('score-away').textContent = String(info.points.AWAY);
   byId('games-home').textContent = String(info.games.HOME);
@@ -247,9 +301,16 @@ function renderHud(info = gameInfo) {
     const player = playerForTeam(info, team);
     const playerNames = info.playerNames || [];
     const teamOffset = team === 'HOME' ? 0 : 2;
-    const displayName = info.mode === 'doubles'
-      ? `${playerNames[teamOffset]?.name || player.main.name} + ${playerNames[teamOffset + 1]?.name || 'Partner'}`
-      : player.main.name;
+    let displayName = player.main.name;
+    if (info.mode === 'doubles') {
+      displayName = `${playerNames[teamOffset]?.name || player.main.name} + ${playerNames[teamOffset + 1]?.name || 'Partner'}`;
+    } else if (info.mode === 'three' && currentConfig?.networkFormat !== 'three-tag'
+      && team !== (currentConfig?.singleSide === 'AWAY' ? 'AWAY' : 'HOME')) {
+      const pair = currentConfig?.singleSide === 'AWAY'
+        ? [playerNames[0], playerNames[2]]
+        : [playerNames[1], playerNames[2]];
+      displayName = `${pair[0]?.name || player.main.name} + ${pair[1]?.name || 'Partner'}`;
+    }
     byId(`${prefix}-name`).textContent = displayName;
     byId(`${prefix}-role`).textContent = player.role;
     byId(`${prefix}-avatar`).textContent = player.main.avatar || player.main.name[0]?.toUpperCase() || '⚽';
@@ -271,9 +332,8 @@ function showToast(message, duration = 2200) {
   toastTimer = setTimeout(() => node.classList.remove('is-visible'), duration);
 }
 
-function setServeLabel(text, showButton = false, buttonText = 'TAP TO SERVE') {
+function setServeLabel(text, showButton = false) {
   byId('serve-label').textContent = text;
-  byId('serve-touch').textContent = buttonText;
   byId('serve-touch').classList.toggle('is-visible', showButton);
 }
 
@@ -315,7 +375,6 @@ function makeBall() {
   mesh.name = 'LIVE_TOURNAMENT_BALL';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
   scene.add(mesh);
   ballMesh = mesh;
   serveArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(), 0.24, 0xffd16b, 0.045, 0.024);
@@ -363,8 +422,6 @@ function makeRows(model) {
       baseX: object.position.x,
       slideRange: 0.105,
       angularVelocity: 0,
-      slideVelocity: 0,
-      previousZ: object.position.z,
       previousAngle: object.rotation.z,
       manualSlide: 0,
       manualAngle: object.rotation.z,
@@ -383,7 +440,7 @@ function makeRows(model) {
   }).filter(Boolean);
 }
 
-function rowForRodControlMesh(mesh) {
+function rodForHandle(mesh) {
   let object = mesh;
   while (object && object !== loadedScene) {
     const row = rods.find((candidate) => object.name === `ROD_${candidate.id}`);
@@ -400,6 +457,8 @@ function canControlRod(row) {
     return !!assignment && assignment.team === row.team && assignment.groups.includes(row.group);
   }
   if (row.team === 'HOME') return true;
+  if (currentConfig?.mode === 'three' && currentConfig?.networkFormat !== 'three-tag'
+    && currentConfig.singleSide === 'AWAY') return true;
   return currentConfig?.mode !== 'solo' && cameraMode === 'free';
 }
 
@@ -407,31 +466,33 @@ function canPracticeRod(row) {
   if (!row) return false;
   if (networkSession) return canControlRod(row);
   if (row.team === 'HOME') return true;
+  if (currentConfig?.mode === 'three' && currentConfig?.networkFormat !== 'three-tag'
+    && currentConfig.singleSide === 'AWAY') return true;
   return currentConfig?.mode !== 'solo' && cameraMode === 'free';
 }
 
 function rowAtHandlePoint(point) {
-  if (!rodControlMeshes.length) return null;
+  if (!rodHandleMeshes.length) return null;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
   rodPointer.set((point.x / rect.width) * 2 - 1, -(point.y / rect.height) * 2 + 1);
   rodRaycaster.setFromCamera(rodPointer, camera);
-  for (const hit of rodRaycaster.intersectObjects(rodControlMeshes, false)) {
-    const row = rowForRodControlMesh(hit.object);
+  for (const hit of rodRaycaster.intersectObjects(rodHandleMeshes, false)) {
+    const row = rodForHandle(hit.object);
     if (canPracticeRod(row)) return row;
   }
   return null;
 }
 
 function rowAtCanvasPoint(point) {
-  if (!rodControlMeshes.length) return null;
+  if (!rodHandleMeshes.length) return null;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
   rodPointer.set((point.x / rect.width) * 2 - 1, -(point.y / rect.height) * 2 + 1);
   rodRaycaster.setFromCamera(rodPointer, camera);
-  const intersections = rodRaycaster.intersectObjects(rodControlMeshes, false);
+  const intersections = rodRaycaster.intersectObjects(rodHandleMeshes, false);
   for (const hit of intersections) {
-    const row = rowForRodControlMesh(hit.object);
+    const row = rodForHandle(hit.object);
     if (canControlRod(row)) return row;
   }
   return null;
@@ -444,8 +505,7 @@ function updateActiveRodGlow() {
     const available = gameStarted && physics.state === 'live' && canControlRod(row);
     const pointerSelected = canControlRod(row) && (row === selectedMouseRod || row === hoveredRod);
     const contactReady = row === activeRod || activeControlRows.has(row);
-    const linkedSelected = teamRodControls[row.team].active && canControlRod(row);
-    const directlySelected = row === draggedRod || row === practiceRod || pointerSelected || linkedSelected || touchRows.has(row);
+    const directlySelected = row === draggedRod || touchRows.has(row) || row === practiceRod || pointerSelected;
     row.activeGlow.visible = available || contactReady || directlySelected;
     row.activeGlow.material.opacity = directlySelected ? 0.98 : contactReady ? 0.84 : available ? 0.62 : 0.28;
   }
@@ -456,11 +516,11 @@ function setActiveRod(row) {
   updateActiveRodGlow();
 }
 
-function chooseControlRow(team) {
+function chooseControlRow(team, eligible = () => true) {
   const speed = Math.hypot(physics.velocity.x, physics.velocity.z);
   const activationRange = 0.28 + Math.min(speed, 4.5) * 0.12;
   const candidates = rods.map((row) => {
-    if (row.team !== team || !row.figures.length || physics.position.y > TABLE.fieldY + 0.18) return null;
+    if (row.team !== team || !eligible(row) || !row.figures.length || physics.position.y > TABLE.fieldY + 0.18) return null;
     const xDistance = Math.abs(physics.position.x - row.object.position.x);
     if (xDistance > activationRange) return null;
     const lateralDistance = Math.min(...row.figures.map((figure) => Math.abs(
@@ -476,6 +536,14 @@ function chooseControlRow(team) {
   return candidates[0].row;
 }
 
+function rowInBallZone(team = null, eligible = canControlRod) {
+  const teams = team ? [team] : ['HOME', 'AWAY'];
+  return teams
+    .map((candidateTeam) => chooseControlRow(candidateTeam, eligible))
+    .filter(Boolean)
+    .sort((a, b) => rowDistance(a) - rowDistance(b))[0] || null;
+}
+
 function updateControlRows() {
   if (physics.state !== 'live') {
     activeControlByTeam = { HOME: null, AWAY: null };
@@ -487,40 +555,33 @@ function updateControlRows() {
     HOME: chooseControlRow('HOME'),
     AWAY: chooseControlRow('AWAY'),
   };
-  activeControlRows = new Set();
-  for (const row of Object.values(activeControlByTeam)) {
-    if (!row) continue;
-    for (const groupRow of rods) {
-      if (groupRow.team === row.team && groupRow.group === row.group) activeControlRows.add(groupRow);
-    }
-  }
+  activeControlRows = new Set(Object.values(activeControlByTeam).filter(Boolean));
   updateActiveRodGlow();
 }
 
-function activateTeamRodController(row) {
-  if (!row) return;
-  const control = teamRodControls[row.team];
-  if (!control.active) {
-    control.slide = THREE.MathUtils.clamp(
-      (row.object.position.z - row.baseZ) / row.slideRange,
-      -1,
-      1,
-    );
-    control.angle = THREE.MathUtils.clamp(row.object.rotation.z / ROD_ANGLE_LIMIT, -1, 1);
+function defaultMouseControlRow() {
+  if (networkSession) {
+    const assignment = networkAssignment();
+    if (!assignment) return null;
+    const active = activeControlByTeam[assignment.team];
+    if (canControlRod(active)) return active;
+    return rods.filter(canControlRod).sort((a, b) => Math.abs(a.object.position.x - physics.position.x) - Math.abs(b.object.position.x - physics.position.x))[0] || null;
   }
-  control.active = true;
-  selectedControlTeam = row.team;
-}
-
-function moveTeamRodController(row, dx, dy) {
-  if (!row) return;
-  activateTeamRodController(row);
-  const control = teamRodControls[row.team];
-  const rect = canvas.getBoundingClientRect();
-  const slideTravel = Math.max(64, rect.height * 0.2);
-  const turnTravel = Math.max(80, rect.width * 0.2);
-  control.slide = THREE.MathUtils.clamp(control.slide + dy / slideTravel, -1, 1);
-  control.angle = THREE.MathUtils.clamp(control.angle + dx / turnTravel, -1, 1);
+  const preferredTeam = currentConfig?.mode === 'three' && currentConfig?.networkFormat !== 'three-tag'
+    ? (currentConfig.singleSide === 'AWAY' ? 'AWAY' : 'HOME')
+    : currentConfig?.mode === 'solo' || cameraMode === 'player'
+      ? 'HOME'
+      : activeRod?.team || 'HOME';
+  const preferred = activeControlByTeam[preferredTeam];
+  if (canControlRod(preferred)) return preferred;
+  const sameTeam = rods
+    .filter((row) => row.team === preferredTeam && canControlRod(row))
+    .sort((a, b) => rowDistance(a) - rowDistance(b))[0];
+  if (sameTeam) return sameTeam;
+  if (cameraMode === 'free' && currentConfig?.mode !== 'solo') {
+    return rods.filter(canControlRod).sort((a, b) => rowDistance(a) - rowDistance(b))[0] || null;
+  }
+  return null;
 }
 
 function mouseControlRow(point) {
@@ -528,31 +589,38 @@ function mouseControlRow(point) {
   if (handleRow) {
     selectedMouseRod = handleRow;
     hoveredRod = handleRow;
-    activateTeamRodController(handleRow);
     return handleRow;
   }
-  hoveredRod = null;
-  if (selectedMouseRod && canControlRod(selectedMouseRod)) return selectedMouseRod;
+  if (selectedMouseRod && canControlRod(selectedMouseRod)) {
+    hoveredRod = selectedMouseRod;
+    return selectedMouseRod;
+  }
   selectedMouseRod = null;
-  return null;
+  hoveredRod = defaultMouseControlRow();
+  return hoveredRod;
 }
 
-function activeMouseControlRow() {
-  const team = networkSession ? networkAssignment()?.team : selectedControlTeam;
-  const active = team ? activeControlByTeam[team] : null;
-  if (active && canControlRod(active)) return active;
-  return [...activeControlRows]
-    .filter((row) => canControlRod(row))
-    .sort((a, b) => rowDistance(a) - rowDistance(b))[0] || null;
-}
-
-function touchControlRow(point) {
-  const row = rowAtCanvasPoint(point);
-  return row || null;
+function mouseSlideRows(row) {
+  if (!row) return [];
+  if (networkSession) {
+    const assignment = networkAssignment();
+    if (!assignment || assignment.team !== row.team) return [row];
+    return rods.filter((candidate) => candidate.team === row.team && assignment.groups.includes(candidate.group));
+  }
+  const mode = currentConfig?.mode;
+  if (mode === 'solo' || mode === 'singles') return rods.filter((candidate) => candidate.team === row.team);
+  if (mode === 'three' && currentConfig?.networkFormat !== 'three-tag') {
+    const singleSide = currentConfig?.singleSide === 'AWAY' ? 'AWAY' : 'HOME';
+    if (row.team === singleSide) return rods.filter((candidate) => candidate.team === row.team);
+    return rods.filter((candidate) => candidate.team === row.team && candidate.group === row.group);
+  }
+  if (mode === 'doubles') return rods.filter((candidate) => candidate.team === row.team && candidate.group === row.group);
+  return [row];
 }
 
 function beginTouchRodPointer(event, point, row, warmup = false) {
-  if (!row || touchRodPointers.size >= 1) {
+  const rowAlreadyHeld = [...touchRodPointers.values()].some((control) => control.row === row);
+  if (!row || rowAlreadyHeld || touchRodPointers.size >= 2) {
     event.preventDefault();
     return false;
   }
@@ -560,16 +628,16 @@ function beginTouchRodPointer(event, point, row, warmup = false) {
     row,
     x: point.x,
     y: point.y,
-    startX: point.x,
-    startY: point.y,
-    maxMoveDistance: 0,
+    kickDeltaX: 0,
+    kickVelocityX: 0,
+    lastMoveAt: event.timeStamp,
     warmup,
   });
-  activateTeamRodController(row);
   if (warmup) {
     practiceRod = row;
-  } else {
-    selectedControlTeam = row.team;
+    row.manualAngle = row.object.rotation.z;
+    row.manualSlide = THREE.MathUtils.clamp(row.object.position.z - row.baseZ, -row.slideRange, row.slideRange);
+    row.manualTurnSpeed = 0;
   }
   event.preventDefault();
   pointerMode = 'touch-rod';
@@ -582,13 +650,11 @@ function beginTouchRodPointer(event, point, row, warmup = false) {
 function onModelLoaded(gltf) {
   loadedScene = gltf.scene;
   loadedScene.name = 'Foosball Fever Full-Size Table';
-  rodControlMeshes = [];
+  rodHandleMeshes = [];
   loadedScene.traverse((object) => {
     if (object.name === 'BALL' || object.name.startsWith('BALL_TEXTURE_DIMPLE_')) object.visible = false;
     if (object.isMesh) {
-      let parent = object;
-      while (parent && parent !== loadedScene && !parent.name.startsWith('ROD_')) parent = parent.parent;
-      if (parent?.name.startsWith('ROD_')) rodControlMeshes.push(object);
+      if (object.name.startsWith('GOLD_HANDLE_') || object.name.startsWith('HANDLE_TEAM_BAND_')) rodHandleMeshes.push(object);
       object.castShadow = true;
       object.receiveShadow = true;
       if (Array.isArray(object.material)) object.material.forEach((mat) => { if (mat) mat.needsUpdate = true; });
@@ -615,10 +681,7 @@ function loadScene() {
 
 function syncBall() {
   if (!ballMesh) return;
-  ballMesh.visible = true;
-  const { x, y, z } = physics.position;
-  if (![x, y, z].every(Number.isFinite)) return;
-  ballMesh.position.set(x, y, z);
+  ballMesh.position.set(physics.position.x, physics.position.y, physics.position.z);
 }
 
 function rowDistance(row) {
@@ -627,14 +690,9 @@ function rowDistance(row) {
   return Math.abs(physics.position.x - row.object.position.x) + lateral * 0.8;
 }
 
-function kickTargetForTeam(team, preferred = null) {
-  const active = activeControlByTeam[team];
-  if (active && canControlRod(active)) return active;
-  const nearby = chooseControlRow(team);
-  if (nearby && canControlRod(nearby)) return nearby;
-  const controllable = rods.filter((row) => row.team === team && canControlRod(row));
-  return controllable.sort((a, b) => rowDistance(a) - rowDistance(b))[0]
-    || (preferred && canControlRod(preferred) ? preferred : null);
+function closestRow(team, group = null) {
+  const possible = rods.filter((row) => row.team === team && (!group || row.group === group));
+  return possible.sort((a, b) => rowDistance(a) - rowDistance(b))[0] || null;
 }
 
 function kickRow(row, mode = 'hard', strength = 1, direction = 1) {
@@ -642,29 +700,70 @@ function kickRow(row, mode = 'hard', strength = 1, direction = 1) {
   const flickPower = THREE.MathUtils.clamp(strength, 0, 1);
   const kick = mode === 'soft'
     ? { duration: 0.48, power: 0.24, maxSpeed: 4.8 }
-    : mode === 'normal'
-      ? { duration: 0.42, power: 0.5, maxSpeed: 7.2 }
     : mode === 'straight'
       ? { duration: 0.44, power: 0.46, maxSpeed: 8 }
       : mode === 'flick'
         ? { duration: 0.44 - flickPower * 0.06, power: 0.26 + flickPower * 0.56, maxSpeed: 5.5 + flickPower * 4 }
-        : { duration: 0.24, power: 1.12, maxSpeed: 24 };
+        : { duration: 0.36, power: 0.82, maxSpeed: 12 };
   row.kickMode = mode;
   row.kickDirection = Math.sign(direction) || 1;
-  const stroke = getKickStroke(row, kick.power, row.kickDirection);
-  const { strokeDirection, startAngle, preloadedAngle, power, backAngle, forwardAngle } = stroke;
+  const face = row.team === 'HOME' ? 1 : -1;
+  const strokeDirection = face * row.kickDirection;
+  const startAngle = row.object.rotation.z;
+  const preloadedAngle = startAngle * strokeDirection < -0.12;
+  const power = THREE.MathUtils.clamp(
+    preloadedAngle ? Math.max(0.12, Math.abs(startAngle)) : kick.power + Math.max(0, startAngle * strokeDirection),
+    0.12,
+    ROD_ANGLE_LIMIT,
+  );
+  const backAngle = preloadedAngle
+    ? startAngle
+    : THREE.MathUtils.clamp(startAngle - strokeDirection * power, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
+  const forwardAngle = THREE.MathUtils.clamp(
+    backAngle + strokeDirection * power * 2,
+    -ROD_ANGLE_LIMIT,
+    ROD_ANGLE_LIMIT,
+  );
   const driveScale = THREE.MathUtils.clamp(power / kick.power, 0.45, 1.6);
   row.kickStartAngle = startAngle;
   row.kickBackAngle = backAngle;
   row.kickForwardAngle = forwardAngle;
-  row.kickWindupEnd = preloadedAngle ? 0.08 : mode === 'hard' ? 0.25 : 0.38;
+  row.kickWindupEnd = preloadedAngle ? 0.08 : 0.38;
   row.kickDuration = kick.duration / Math.sqrt(driveScale);
   row.kickPower = power;
-  row.kickMaxSpeed = Math.min(26, kick.maxSpeed * Math.sqrt(driveScale));
+  row.kickMaxSpeed = Math.min(18, kick.maxSpeed * Math.sqrt(driveScale));
   row.kickTimer = row.kickDuration;
   row.kickModeTimer = mode === 'straight' ? 0.58 : 0;
   row.aiCooldown = 0.45;
   audio.rod(mode === 'soft' ? 3.5 : mode === 'flick' ? 3 + flickPower * 5 : 7.5);
+}
+
+function mobileKick() {
+  if (!gameStarted || paused || physics.state !== 'live') return;
+  let team = 'HOME';
+  let eligible = canControlRod;
+  if (networkSession) {
+    team = networkAssignment()?.team;
+    if (!team) return;
+  } else if (currentConfig?.mode === 'three' && currentConfig?.networkFormat !== 'three-tag') {
+    team = currentConfig.singleSide === 'AWAY' ? 'AWAY' : 'HOME';
+  } else if (currentConfig?.mode === 'doubles') {
+    const group = gameInfo?.rolesSwapped ? 'offense' : 'defense';
+    eligible = (row) => canControlRod(row) && row.group === group;
+  }
+  const row = rowInBallZone(team, eligible);
+  if (!row) return;
+  kickRow(row, 'hard');
+  audio.unlock();
+}
+
+function desktopKickRow() {
+  if (networkSession) return rowInBallZone(networkAssignment()?.team);
+  if (currentConfig?.mode === 'three' && currentConfig?.networkFormat !== 'three-tag') {
+    return rowInBallZone(currentConfig.singleSide === 'AWAY' ? 'AWAY' : 'HOME');
+  }
+  if (currentConfig?.mode === 'solo' || cameraMode === 'player') return rowInBallZone('HOME');
+  return rowInBallZone();
 }
 
 function kickSwingAngle(row) {
@@ -680,6 +779,7 @@ function kickSwingAngle(row) {
 
 function setRowsToNeutral() {
   touchRodPointers.clear();
+  mouseControlActive = false;
   if (pointerMode) {
     if ((pointerMode === 'rod' || pointerMode === 'touch-rod') && pointerStart?.row) pointerStart.row.manualTurnSpeed = 0;
     pointerMode = '';
@@ -690,10 +790,6 @@ function setRowsToNeutral() {
   practiceRod = null;
   selectedMouseRod = null;
   hoveredRod = null;
-  selectedControlTeam = 'HOME';
-  for (const team of ['HOME', 'AWAY']) {
-    Object.assign(teamRodControls[team], { slide: 0, angle: 0, active: false });
-  }
   activeControlByTeam = { HOME: null, AWAY: null };
   activeControlRows = new Set();
   setActiveRod(null);
@@ -701,8 +797,6 @@ function setRowsToNeutral() {
     row.object.position.z = row.baseZ;
     row.object.rotation.z = 0;
     row.angularVelocity = 0;
-    row.slideVelocity = 0;
-    row.previousZ = row.baseZ;
     row.previousAngle = 0;
     row.manualSlide = 0;
     row.manualAngle = 0;
@@ -725,15 +819,16 @@ function isPracticeScenario(scenario = currentConfig?.scenario) {
 }
 
 function setupServePosition(team, kind) {
+  clearPendingServe();
   const side = team === 'HOME' ? 1 : -1;
   if (kind === 'manual') {
     physics.reset({ x: 0, z: side * (TABLE.width / 2 - TABLE.ballRadius * 0.45) }, 'serve');
-    setServeLabel('WARM-UP · position the rods, then right-click to serve or drag the ball to aim', true);
+    setServeLabel('WARM-UP · drag any handle to position rods, then serve from the side hole', true);
   } else {
     physics.reset({ x: 0, z: 0 }, 'serve');
     const label = kind === 'official'
-      ? 'WARM-UP · right-click for a center kickoff or drag the ball to aim'
-      : 'WARM-UP · right-click to release a random fair serve';
+      ? 'WARM-UP · position rods, then drag the center ball to launch'
+      : 'WARM-UP · position rods, then click to release a random fair serve';
     setServeLabel(label, true);
   }
   serveTeam = team;
@@ -742,7 +837,38 @@ function setupServePosition(team, kind) {
   setMatchStatus('READY TO PLAY', false);
 }
 
+function clearPendingServe() {
+  if (!pendingServeTimer) return;
+  window.clearTimeout(pendingServeTimer);
+  pendingServeTimer = 0;
+}
+
+function queueServe(launch) {
+  if (!gameStarted || paused || physics.state !== 'serve' || pendingServeTimer) return false;
+  setServeLabel('SERVING…', false);
+
+  const finishServe = () => {
+    if (physics.state !== 'serve' || !gameStarted) {
+      pendingServeTimer = 0;
+      return;
+    }
+    if (paused) {
+      pendingServeTimer = window.setTimeout(finishServe, 50);
+      return;
+    }
+    pendingServeTimer = 0;
+    launch();
+  };
+
+  pendingServeTimer = window.setTimeout(finishServe, Math.random() * 1000);
+  return true;
+}
+
 function randomServe(team) {
+  return queueServe(() => randomServeNow(team));
+}
+
+function randomServeNow(team) {
   const x = (Math.random() - 0.5) * 0.07;
   const z = (Math.random() - 0.5) * 0.14;
   const direction = team === 'HOME' ? 1 : -1;
@@ -763,7 +889,7 @@ function startPracticeScenario(scenario) {
   restartTimer = 0;
   if (scenario === 'power-roll') {
     physics.startPractice({ x: -0.26, z: -0.02 }, { x: 3.05, y: 0.02, z: 0.24 });
-    setServeLabel('PRACTICE · position the defense for an automatic return', false);
+    setServeLabel('PRACTICE · power roll — hold the defense and strike the return', false);
   } else if (scenario === 'bank-shot') {
     physics.startPractice({ x: 0.20, z: 0.16 }, { x: 1.45, y: 0.05, z: 2.0 }, 8.5);
     setServeLabel('PRACTICE · bank shot — watch the side-wall rebound', false);
@@ -808,18 +934,75 @@ function startGame(config = readSetup()) {
   if (['power-roll', 'bank-shot', 'corner-return', 'soft-handoff'].includes(scenario)) startPracticeScenario(scenario);
   else if (scenario === 'random') setupServePosition('HOME', 'random');
   else setupServePosition('HOME', serveKind(scenario));
-  byId('control-hint').innerHTML = `
-    <span class="hint-key">HOVER / TOUCH A ROD</span> choose side · <span class="hint-key">↑↓</span> slide all rods · <span class="hint-key">←→</span> pivot together ·
-    <span class="hint-key">CLICK / TAP</span> kick near the ball · <span class="hint-key">RIGHT CLICK</span> serve`;
+  updateServeControlHint();
   if (scenario === 'random') showToast('Random serve. A foosman must touch the ball before a goal can count.');
+}
+
+function updateServeControlHint() {
+  const serveClick = serveMouseButton.toUpperCase();
+  byId('control-hint').innerHTML = `
+    <span class="hint-key">${serveClick} CLICK</span> serve before play · <span class="hint-key">LEFT CLICK + DRAG</span> aim from the ball ·
+    <span class="hint-key">RIGHT CLICK</span> kick in range during play ·
+    <span class="hint-key">SPACE</span> straight kick · <span class="hint-key">MOUSE UP/DOWN</span> move rods in your side or role ·
+    <span class="hint-key">MOUSE LEFT/RIGHT</span> swivel active rod · <span class="hint-key">W/D · E/F · R/G · T/H</span> position rods`;
 }
 
 function localNetworkControls(sampled) {
   const assignment = networkAssignment();
-  const controls = { controllers: { HOME: { slide: 0, tilt: 0 }, AWAY: { slide: 0, tilt: 0 } } };
-  if (!assignment) return controls;
-  controls.controllers[assignment.team] = { ...sampled.controllers.HOME };
+  const controls = {
+    HOME: { defense: { slide: 0, tilt: 0, strike: false }, offense: { slide: 0, tilt: 0, strike: false } },
+    AWAY: { defense: { slide: 0, tilt: 0, strike: false }, offense: { slide: 0, tilt: 0, strike: false } },
+    rods: {},
+    globalStrike: '',
+  };
+  if (!assignment) { input.consumeGlobalStrike(); return controls; }
+  const sharedSlide = assignment.groups.length > 1 ? sampled.HOME[assignment.groups[0]].slide : null;
+  for (const group of assignment.groups) controls[assignment.team][group] = {
+    ...sampled.HOME[group],
+    slide: sharedSlide ?? sampled.HOME[group].slide,
+  };
+  for (const row of rods) {
+    if (!assignment.groups.includes(row.group)) continue;
+    const source = row.id.replace(/^HOME_/, '');
+    controls.rods[`${assignment.team}_${source}`] = sampled.rods?.[`HOME_${source}`] || 0;
+  }
+  if (input.consumeGlobalStrike()) controls.globalStrike = assignment.team;
   return controls;
+}
+
+function localMobileControls(sampled) {
+  if (!input.mobileSlideActive || networkSession) return sampled;
+  let team = 'HOME';
+  let groups = ['defense', 'offense'];
+  if (currentConfig?.mode === 'three' && currentConfig?.networkFormat !== 'three-tag') {
+    team = currentConfig.singleSide === 'AWAY' ? 'AWAY' : 'HOME';
+  } else if (currentConfig?.mode === 'doubles') {
+    groups = [gameInfo?.rolesSwapped ? 'offense' : 'defense'];
+  }
+  for (const group of ['defense', 'offense']) {
+    if (team !== 'HOME') sampled.HOME[group].slide = 0;
+    if (team === 'HOME' && !groups.includes(group)) sampled.HOME[group].slide = 0;
+    if (groups.includes(group)) sampled[team][group].slide = input.mobileSlide;
+  }
+  return sampled;
+}
+
+function linkFullSideControls(sampled) {
+  if (networkSession) return sampled;
+  const mode = currentConfig?.mode;
+  const teams = mode === 'solo' ? ['HOME']
+    : mode === 'singles' ? ['HOME', 'AWAY']
+      : mode === 'three' && currentConfig?.networkFormat !== 'three-tag'
+        ? [currentConfig.singleSide === 'AWAY' ? 'AWAY' : 'HOME']
+        : [];
+  for (const team of teams) {
+    const defense = sampled[team].defense.slide;
+    const offense = sampled[team].offense.slide;
+    const sharedSlide = Math.abs(defense) >= Math.abs(offense) ? defense : offense;
+    sampled[team].defense.slide = sharedSlide;
+    sampled[team].offense.slide = sharedSlide;
+  }
+  return sampled;
 }
 
 function isNetworkBotGroup(team, group) {
@@ -850,7 +1033,6 @@ function networkInputPacket() {
       z: row.object.position.z,
       angle: row.object.rotation.z,
       omega: row.angularVelocity || 0,
-      vz: row.slideVelocity || 0,
       kickMode: row.kickMode || '',
       kickModeTimer: row.kickModeTimer || 0,
       kickTimer: row.kickTimer || 0,
@@ -874,9 +1056,7 @@ function applyRemoteInputs() {
       if (Number.isFinite(state.z)) row.object.position.z = THREE.MathUtils.clamp(state.z, row.baseZ - row.slideRange, row.baseZ + row.slideRange);
       if (Number.isFinite(state.angle)) row.object.rotation.z = THREE.MathUtils.clamp(state.angle, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
       row.angularVelocity = Number.isFinite(state.omega) ? THREE.MathUtils.clamp(state.omega, -40, 40) : 0;
-      row.slideVelocity = Number.isFinite(state.vz) ? THREE.MathUtils.clamp(state.vz, -MAX_ROD_SLIDE_SPEED, MAX_ROD_SLIDE_SPEED) : 0;
-      row.previousZ = row.object.position.z;
-      row.kickMode = ['soft', 'normal', 'hard', 'straight', 'flick'].includes(state.kickMode) ? state.kickMode : '';
+      row.kickMode = ['soft', 'hard', 'straight', 'flick'].includes(state.kickMode) ? state.kickMode : '';
       row.kickModeTimer = Number.isFinite(state.kickModeTimer) ? THREE.MathUtils.clamp(state.kickModeTimer, 0, 0.8) : 0;
       row.kickTimer = Number.isFinite(state.kickTimer) ? THREE.MathUtils.clamp(state.kickTimer, 0, 0.8) : 0;
       row.manualTurnSpeed = 0;
@@ -893,7 +1073,7 @@ function createNetworkSnapshot() {
       slowTime: physics.slowTime, lastHit: physics.lastHit,
     },
     rows: rods.map(row => ({ id: row.id, z: row.object.position.z, angle: row.object.rotation.z,
-      omega: row.angularVelocity || 0, vz: row.slideVelocity || 0, kickMode: row.kickMode || '', kickModeTimer: row.kickModeTimer || 0,
+      omega: row.angularVelocity || 0, kickMode: row.kickMode || '', kickModeTimer: row.kickModeTimer || 0,
       kickTimer: row.kickTimer || 0 })),
     match: gameInfo,
     paused,
@@ -903,7 +1083,6 @@ function createNetworkSnapshot() {
     status: byId('match-status').textContent,
     statusLive: byId('match-status').parentElement.classList.contains('is-live'),
     serveLabel: byId('serve-label').textContent,
-    serveActionLabel: byId('serve-touch').textContent,
     serveVisible: byId('serve-touch').classList.contains('is-visible'),
     serveTeam,
     endVisible: !byId('end-dialog').classList.contains('is-hidden'),
@@ -925,8 +1104,6 @@ function applyNetworkSnapshot(snapshot, restoreHost = false) {
       if (Number.isFinite(state.z)) row.object.position.z = state.z;
       if (Number.isFinite(state.angle)) row.object.rotation.z = state.angle;
       row.angularVelocity = Number(state.omega) || 0;
-      row.slideVelocity = Number(state.vz) || 0;
-      row.previousZ = row.object.position.z;
       row.kickTimer = Number(state.kickTimer) || 0;
       row.kickMode = state.kickMode || '';
       row.kickModeTimer = Number(state.kickModeTimer) || 0;
@@ -935,11 +1112,13 @@ function applyNetworkSnapshot(snapshot, restoreHost = false) {
   if (snapshot.match) match.restore(snapshot.match);
   if (snapshot.status) setMatchStatus(snapshot.status, snapshot.statusLive === true);
   if (snapshot.serveLabel) byId('serve-label').textContent = snapshot.serveLabel;
-  if (snapshot.serveActionLabel) byId('serve-touch').textContent = snapshot.serveActionLabel;
   if (snapshot.serveTeam === 'HOME' || snapshot.serveTeam === 'AWAY') serveTeam = snapshot.serveTeam;
-  byId('serve-touch').classList.toggle('is-visible', snapshot.serveVisible === true);
-  const canReserve = snapshot.physics?.state === 'dead' && !!networkAssignment();
-  byId('serve-touch').disabled = !!networkSession && !canReserve && networkAssignment()?.team !== serveTeam;
+  if (pendingServeRequestTeam && (snapshot.serveVisible !== true || snapshot.serveTeam !== pendingServeRequestTeam)) {
+    pendingServeRequestTeam = '';
+  }
+  byId('serve-touch').classList.toggle('is-visible',
+    snapshot.serveVisible === true && pendingServeRequestTeam !== snapshot.serveTeam);
+  byId('serve-touch').disabled = !!networkSession && networkAssignment()?.team !== serveTeam;
   byId('pause-dialog').classList.toggle('is-hidden', snapshot.paused !== true);
   byId('end-dialog').classList.toggle('is-hidden', snapshot.endVisible !== true);
   paused = snapshot.paused === true;
@@ -959,15 +1138,22 @@ function applyNetworkSnapshot(snapshot, restoreHost = false) {
 }
 
 function launchServeVector(team, dx, dy, spin = 0, fromNetwork = false) {
-  if (physics.state !== 'serve') return;
+  if (physics.state !== 'serve' || pendingServeTimer) return;
   if (networkSession && !fromNetwork) {
     const assignment = networkAssignment();
     if (assignment?.team !== team || team !== serveTeam) return;
     if (!networkSession.host) {
+      pendingServeRequestTeam = team;
+      setServeLabel('SERVE REQUESTED…', false);
       roomClient.action('serve', { kind: 'aim', team, dx, dy, spin });
       return;
     }
   }
+  queueServe(() => launchServeVectorNow(team, dx, dy, spin));
+}
+
+function launchServeVectorNow(team, dx, dy, spin = 0) {
+  if (physics.state !== 'serve') return;
   const side = team === 'HOME' ? 1 : -1;
   let vx = dx;
   let vz = dy;
@@ -991,11 +1177,13 @@ function launchServeVector(team, dx, dy, spin = 0, fromNetwork = false) {
 
 function defaultServe(team = serveTeam, fromNetwork = false) {
   const side = team === 'HOME' ? 1 : -1;
-  if (physics.state !== 'serve') return;
+  if (physics.state !== 'serve' || pendingServeTimer) return;
   if (networkSession && !fromNetwork) {
     const assignment = networkAssignment();
     if (assignment?.team !== team || team !== serveTeam) return;
     if (!networkSession.host) {
+      pendingServeRequestTeam = team;
+      setServeLabel('SERVE REQUESTED…', false);
       roomClient.action('serve', { kind: 'default', team });
       return;
     }
@@ -1034,7 +1222,7 @@ function onPhysicsGoal(team) {
       const winner = playerForTeam(gameInfo, team).main.name;
       byId('end-title').textContent = `${winner} wins!`;
       byId('end-copy').textContent = `${gameInfo.games.HOME} games to ${gameInfo.games.AWAY}.`;
-      byId('next-round-button').classList.toggle('is-hidden', currentConfig.mode !== 'three');
+      byId('next-round-button').classList.toggle('is-hidden', currentConfig.mode !== 'three' || currentConfig.networkFormat !== 'three-tag');
       byId('end-dialog').classList.remove('is-hidden');
     }, 950);
   } else {
@@ -1067,15 +1255,15 @@ function applyAI(dt) {
       if (!isNetworkBotGroup(team, group)) continue;
       const groupRows = rods.filter((row) => row.team === team && row.group === group);
       if (!groupRows.length) continue;
-      for (const row of groupRows) {
-        const xDistance = Math.abs(row.object.position.x - physics.position.x);
-        if (xDistance < 0.27 && row.figures.length) {
-          const figure = row.figures.slice().sort((a, b) => Math.abs(a.position.z + row.baseZ - physics.position.z) - Math.abs(b.position.z + row.baseZ - physics.position.z))[0];
-          const target = THREE.MathUtils.clamp(physics.position.z - figure.position.z - row.baseZ, -row.slideRange, row.slideRange);
-          row.aiOffset = target;
-        } else if (xDistance >= 0.27) {
-          row.aiOffset *= Math.exp(-0.4 * dt);
+      const nearest = groupRows.slice().sort((a, b) => Math.abs(a.object.position.x - physics.position.x) - Math.abs(b.object.position.x - physics.position.x))[0];
+      if (Math.abs(nearest.object.position.x - physics.position.x) < 0.27) {
+        const figure = nearest.figures.slice().sort((a, b) => Math.abs(a.position.z + nearest.object.position.z - physics.position.z) - Math.abs(b.position.z + nearest.object.position.z - physics.position.z))[0];
+        if (figure) {
+          const target = THREE.MathUtils.clamp(physics.position.z - figure.position.z, -nearest.slideRange, nearest.slideRange);
+          for (const row of groupRows) row.aiOffset = target;
         }
+      } else {
+        for (const row of groupRows) row.aiOffset *= Math.exp(-0.4 * dt);
       }
       for (const row of groupRows) {
         row.aiCooldown = Math.max(0, row.aiCooldown - dt);
@@ -1090,57 +1278,50 @@ function applyAI(dt) {
         }
         const target = row.baseZ + row.aiOffset;
         row.object.position.z += THREE.MathUtils.clamp(target - row.object.position.z, -speed * dt, speed * dt);
-        const lateralDistance = row.figures.length
-          ? Math.min(...row.figures.map((figure) => Math.abs(figure.position.z + row.object.position.z - physics.position.z)))
-          : Infinity;
-        const goalieOwnGoalRisk = row.rodType === 'goalie' && towardOwnGoal;
-        const ballSpeed = Math.hypot(physics.velocity.x, physics.velocity.z);
-        const stoppedBallInStrokePath = ballSpeed < 0.18
-          && kickSweepIntersectsBall(row, physics.position, TABLE.ballRadius);
-        if (!goalieOwnGoalRisk && row.kickTimer <= 0 && row.aiCooldown <= 0
-          && (stoppedBallInStrokePath || (
-            Math.abs(row.object.position.x - physics.position.x) < 0.055
-            && lateralDistance < 0.042
-          )) && physics.position.y <= TABLE.fieldY + 0.125) {
-          kickRow(row, 'normal', 0.72, 1);
-        }
+        const nearestFigure = row.figures.slice().sort((a, b) => Math.abs(a.position.z + row.object.position.z - physics.position.z) - Math.abs(b.position.z + row.object.position.z - physics.position.z))[0];
+        const safeToKick = row.rodType !== 'goalie' || !towardOwnGoal;
+        if (safeToKick && nearestFigure && Math.abs(row.object.position.x - physics.position.x) < 0.05
+          && Math.abs(nearestFigure.position.z + row.object.position.z - physics.position.z) < 0.038
+          && row.aiCooldown <= 0) kickRow(row);
       }
     }
   }
 }
 
 function animateRows(dt, controls) {
+  const touchControlledRows = new Set([...touchRodPointers.values()].map((controlPointer) => controlPointer.row));
+  const mouseControlledRows = mouseControlActive && physics.state === 'live'
+    ? new Set(mouseSlideRows(hoveredRod || selectedMouseRod))
+    : new Set();
+  const globalStrike = controls.globalStrike ?? (physics.state === 'live' ? input.consumeGlobalStrike() : '');
+  if (globalStrike && physics.state === 'live' && (globalStrike !== 'AWAY' || currentConfig?.mode !== 'solo')) {
+    const permitted = rods.filter(row => row.team === globalStrike && (!networkSession || canControlRod(row)));
+    const active = permitted.includes(activeControlByTeam[globalStrike]) ? activeControlByTeam[globalStrike] : null;
+    const possessed = activeRod?.team === globalStrike && permitted.includes(activeRod) ? activeRod : null;
+    const selected = active || possessed || permitted.sort((a, b) => Math.abs(a.object.position.x - physics.position.x) - Math.abs(b.object.position.x - physics.position.x))[0];
+    if (selected) kickRow(selected, globalStrike === 'HOME' ? 'straight' : 'hard');
+  }
   for (const team of ['HOME', 'AWAY']) {
-    const control = teamRodControls[team];
-    const controllerInput = controls.controllers?.[team];
-    const controlledRows = rods.filter((row) => row.team === team
-      && canControlRod(row)
-      && !isNetworkRemoteRow(row)
-      && !isNetworkBotGroup(team, row.group));
-    if (controllerInput && controlledRows.length
-      && (Math.abs(controllerInput.slide) > 0.015 || Math.abs(controllerInput.tilt) > 0.015)) {
-      control.active = true;
-      selectedControlTeam = team;
-      control.slide = THREE.MathUtils.clamp(control.slide + controllerInput.slide * dt * 2.4, -1, 1);
-      control.angle = THREE.MathUtils.clamp(control.angle + controllerInput.tilt * dt * 2.4, -1, 1);
-    }
-
     for (const group of ['defense', 'offense']) {
       const botGroup = isNetworkBotGroup(team, group);
       const groupRows = rods.filter((row) => row.team === team && row.group === group);
       if (!groupRows.length) continue;
+      const control = botGroup ? { slide: 0, tilt: 0, strike: false } : controls[team][group];
+      if (control.strike && physics.state === 'live') kickRow(closestRow(team, group));
       for (const row of groupRows) {
         if (networkSession && !networkSession.host && !canControlRod(row)) continue;
         if (isNetworkRemoteRow(row)) continue;
-        const collective = control.active && canControlRod(row) && !botGroup;
-        if (collective) {
-          row.manualSlide = control.slide * row.slideRange;
-          row.manualAngle = control.angle * ROD_ANGLE_LIMIT;
+        const directRow = (pointerMode === 'rod' && pointerStart?.row === row)
+          || touchControlledRows.has(row)
+          || mouseControlledRows.has(row);
+        const rowKey = controls.rods?.[row.id] || 0;
+        if (rowKey && !directRow) {
+          row.manualSlide = THREE.MathUtils.clamp(row.manualSlide + rowKey * 0.52 * dt, -row.slideRange, row.slideRange);
         }
-        const directRow = collective || (pointerMode === 'rod' && pointerStart?.row === row);
-        const slideOffset = row.manualSlide;
+        const linkedSlide = control.slide * row.slideRange;
+        const slideOffset = row.manualSlide + (directRow ? 0 : linkedSlide);
         const slideTarget = THREE.MathUtils.clamp(row.baseZ + slideOffset, row.baseZ - row.slideRange, row.baseZ + row.slideRange);
-        const slideSpeed = botGroup ? 0 : directRow ? MAX_ROD_SLIDE_SPEED : 0.72;
+        const slideSpeed = botGroup ? 0 : mouseControlledRows.has(row) ? 2.1 : directRow ? 1.25 : 0.72;
         const oldSlide = row.object.position.z;
         if (slideSpeed) row.object.position.z += THREE.MathUtils.clamp(slideTarget - row.object.position.z, -slideSpeed * dt, slideSpeed * dt);
         row.kickTimer = Math.max(0, row.kickTimer - dt);
@@ -1158,15 +1339,13 @@ function animateRows(dt, controls) {
           row.manualTurnSpeed = 0;
           const targetAngle = row.kickTimer > 0
             ? kickSwingAngle(row)
-            : THREE.MathUtils.clamp(row.manualAngle, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
+            : THREE.MathUtils.clamp(row.manualAngle + (directRow ? 0 : control.tilt * 0.34), -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
           const oldAngle = row.object.rotation.z;
           const maxStep = (row.kickTimer > 0 ? row.kickMaxSpeed : 5.5) * dt;
           row.object.rotation.z += THREE.MathUtils.clamp(targetAngle - oldAngle, -maxStep, maxStep);
         }
         const oldAngle = row.previousAngle;
         row.angularVelocity = dt > 0 ? (row.object.rotation.z - oldAngle) / dt : 0;
-        row.slideVelocity = dt > 0 ? (row.object.position.z - row.previousZ) / dt : 0;
-        row.previousZ = row.object.position.z;
         if (Math.abs(row.angularVelocity) > 2.4 || Math.abs(row.object.position.z - oldSlide) > 0.002) audio.rod(Math.max(Math.abs(row.angularVelocity), Math.abs(row.object.position.z - oldSlide) * 14));
         row.previousAngle = row.object.rotation.z;
       }
@@ -1230,11 +1409,6 @@ function resetForRestart(team, reason) {
   updateControlRows();
   showToast(reason);
   if (isPracticeScenario()) {
-    if (reason.startsWith('Ball off the table')) {
-      setRowsToNeutral();
-      startPracticeScenario(currentConfig.scenario);
-      return;
-    }
     restartTimer = 0.65;
     restartPractice = true;
     setMatchStatus('PRACTICE', true);
@@ -1247,48 +1421,6 @@ function resetForRestart(team, reason) {
   currentPossession = '';
   possessionSeconds = 0;
   restartAfterPoint(nextTeam, false);
-}
-
-function showStuckBallPrompt() {
-  setActiveRod(null);
-  updateControlRows();
-  currentPossession = '';
-  possessionSeconds = 0;
-  if (isPracticeScenario()) {
-    setServeLabel('BALL STUCK · RESTART THIS PRACTICE WHEN READY', true, 'RESTART DRILL');
-  } else {
-    setServeLabel('BALL STUCK · RESERVE IT TO SET UP A FRESH SERVE', true, 'RESERVE BALL');
-  }
-  setMatchStatus('BALL STOPPED · WAITING FOR PLAYERS', false);
-  showToast('The ball stopped. Reserve it when you are ready to continue.', 5000);
-}
-
-function reserveStuckBall(fromNetwork = false) {
-  if (physics.state !== 'dead' || paused || match.finished) return;
-  if (networkSession && !fromNetwork) {
-    if (!networkSession.host) {
-      roomClient.action('reserve-ball');
-      return;
-    }
-    if (!networkAssignment()) return;
-  }
-
-  if (isPracticeScenario()) {
-    startPracticeScenario(currentConfig.scenario);
-    return;
-  }
-
-  const team = physics.lastHit.startsWith('AWAY')
-    ? 'AWAY'
-    : physics.lastHit.startsWith('HOME')
-      ? 'HOME'
-      : match.server;
-  match.server = team;
-  match.emit();
-  currentPossession = '';
-  possessionSeconds = 0;
-  showToast('Ball reserved. Set your rods, then serve again.', 3200);
-  restartAfterPoint(team, false);
 }
 
 function pushTrail() {
@@ -1327,12 +1459,23 @@ function refreshServeAim() {
   byId('serve-label').textContent = `POWER ${Math.round(Math.min(100, 20 + length / 4))}% · CURVE ${Math.round(strokeTurn * 8)}°`;
 }
 
-function projectBallToScreen() {
-  const point = ballMesh.position.clone().project(camera);
-  return {
-    x: (point.x * 0.5 + 0.5) * canvas.clientWidth,
-    y: (-point.y * 0.5 + 0.5) * canvas.clientHeight,
+function beginMouseServe(event, point) {
+  event.preventDefault();
+  canvas.setPointerCapture(event.pointerId);
+  pointerMode = 'serve';
+  pointerStart = {
+    button: event.button,
+    originX: point.x,
+    originY: point.y,
+    currentX: point.x,
+    currentY: point.y,
+    dx: 0,
+    dy: 0,
   };
+  previousStroke = null;
+  strokeTurn = 0;
+  strokeDistance = 0;
+  audio.unlock();
 }
 
 canvas.addEventListener('pointerdown', (event) => {
@@ -1346,38 +1489,17 @@ canvas.addEventListener('pointerdown', (event) => {
     canvas.style.cursor = 'grabbing';
     return;
   }
-  if (event.button === 0 && physics.state === 'serve' && ballMesh) {
-    if (networkSession && networkAssignment()?.team !== serveTeam) return;
-    const screenBall = projectBallToScreen();
-    if (Math.hypot(point.x - screenBall.x, point.y - screenBall.y) < 64) {
-      event.preventDefault();
-      canvas.setPointerCapture(event.pointerId);
-      pointerMode = 'serve';
-      pointerStart = { button: event.button, originX: point.x, originY: point.y, currentX: point.x, currentY: point.y, dx: 0, dy: 0 };
-      previousStroke = null;
-      strokeTurn = 0;
-      strokeDistance = 0;
-      audio.unlock();
+  const warmupRow = event.button === 0 && physics.state === 'serve' ? rowAtHandlePoint(point) : null;
+  if (event.pointerType !== 'touch' && physics.state === 'serve' && ballMesh && !warmupRow) {
+    const ballPoint = projectBallToScreen();
+    const nearBall = Math.hypot(point.x - ballPoint.x, point.y - ballPoint.y) < 64;
+    const isServeClick = event.button === serveMouseButtonCode();
+    const isAimClick = event.button === 0 && nearBall;
+    if (isServeClick || isAimClick) {
+      if (networkSession && networkAssignment()?.team !== serveTeam) return;
+      beginMouseServe(event, point);
       return;
     }
-  }
-  if (event.button === 2 && physics.state === 'serve') {
-    if (networkSession && networkAssignment()?.team !== serveTeam) return;
-    const screenBall = projectBallToScreen();
-    if (Math.hypot(point.x - screenBall.x, point.y - screenBall.y) < 64) {
-      event.preventDefault();
-      canvas.setPointerCapture(event.pointerId);
-      pointerMode = 'serve';
-      pointerStart = { button: event.button, originX: point.x, originY: point.y, currentX: point.x, currentY: point.y, dx: 0, dy: 0 };
-      previousStroke = null;
-      strokeTurn = 0;
-      strokeDistance = 0;
-      audio.unlock();
-    } else {
-      event.preventDefault();
-      defaultServe();
-    }
-    return;
   }
   if (event.pointerType === 'touch' && physics.state === 'serve') {
     const row = rowAtHandlePoint(point);
@@ -1387,43 +1509,31 @@ canvas.addEventListener('pointerdown', (event) => {
     }
   }
   if (physics.state === 'live') {
-    if (event.pointerType === 'touch') {
-      if (touchRodPointers.size >= 1) {
-        event.preventDefault();
-        return;
-      }
-      const row = touchControlRow(point);
-      if (row) beginTouchRodPointer(event, point, row);
-      return;
-    }
-    const row = mouseControlRow(point);
-    const team = row?.team || (networkSession ? networkAssignment()?.team : selectedControlTeam);
-    const kickTarget = team ? kickTargetForTeam(team, row) : activeMouseControlRow();
-    if (kickTarget) {
+    if (event.pointerType === 'touch') return;
+    if (event.button === 2) {
       event.preventDefault();
-      if (event.button === 0) kickRow(kickTarget, 'hard', 1, 1);
-      audio.unlock();
+      const row = desktopKickRow();
+      if (row) {
+        kickRow(row, 'hard');
+        audio.unlock();
+      }
       return;
     }
   }
-  const row = physics.state === 'serve' ? rowAtHandlePoint(point) : null;
+  const row = warmupRow;
   if (row) {
     event.preventDefault();
     pointerMode = 'rod';
-    pointerStart = { row, x: point.x, y: point.y };
+    pointerStart = { row, x: point.x, y: point.y, originX: point.x, originY: point.y };
     practiceRod = row;
-    activateTeamRodController(row);
+    row.manualAngle = row.object.rotation.z;
+    row.manualSlide = THREE.MathUtils.clamp(row.object.position.z - row.baseZ, -row.slideRange, row.slideRange);
+    row.manualTurnSpeed = 0;
     canvas.setPointerCapture(event.pointerId);
     canvas.style.cursor = 'grabbing';
     updateActiveRodGlow();
     audio.unlock();
     return;
-  }
-  if (cameraMode === 'free' && event.button === 0) {
-    pointerMode = 'camera';
-    pointerStart = { x: point.x, y: point.y };
-    canvas.setPointerCapture(event.pointerId);
-    canvas.style.cursor = 'grabbing';
   }
 });
 
@@ -1434,29 +1544,36 @@ canvas.addEventListener('pointermove', (event) => {
   if (touchControl) {
     const dx = point.x - touchControl.x;
     const dy = point.y - touchControl.y;
-    touchControl.maxMoveDistance = Math.max(
-      touchControl.maxMoveDistance,
-      Math.hypot(point.x - touchControl.startX, point.y - touchControl.startY),
-    );
+    touchControl.kickDeltaX += dx;
+    const moveSeconds = Math.max(0.01, (event.timeStamp - touchControl.lastMoveAt) / 1000);
+    const horizontalSpeed = dx / moveSeconds;
+    if (Math.abs(horizontalSpeed) > Math.abs(touchControl.kickVelocityX)) touchControl.kickVelocityX = horizontalSpeed;
     const row = touchControl.row;
-    moveTeamRodController(row, dx, dy);
+    row.manualSlide = THREE.MathUtils.clamp(row.manualSlide + dy * 0.0028, -row.slideRange, row.slideRange);
+    row.manualAngle = THREE.MathUtils.clamp(row.manualAngle + dx * TOUCH_TURN_SENSITIVITY, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
+    row.manualTurnSpeed = 0;
+    row.object.rotation.z = row.manualAngle;
     touchControl.x = point.x;
     touchControl.y = point.y;
+    touchControl.lastMoveAt = event.timeStamp;
     updateActiveRodGlow();
     return;
   }
   if (!pointerStart || !pointerMode) {
-    const previousSelection = selectedMouseRod;
+    mouseControlActive = gameStarted && !paused && event.pointerType !== 'touch' && physics.state === 'live';
     const row = gameStarted && !paused
       ? physics.state === 'serve' ? rowAtHandlePoint(point) : physics.state === 'live' ? mouseControlRow(point) : null
       : null;
-    if (physics.state === 'live' && row && row === previousSelection && canControlRod(row)) {
-      const dy = lastMouseY === null ? 0 : point.y - lastMouseY;
-      const dx = lastMouseX === null ? 0 : point.x - lastMouseX;
-      moveTeamRodController(row, dx, dy);
+    if (physics.state === 'live' && row && rect.width > 0 && rect.height > 0) {
+      const slidePosition = THREE.MathUtils.clamp((point.y / rect.height) * 2 - 1, -1, 1);
+      const turnPosition = THREE.MathUtils.clamp((point.x / rect.width) * 2 - 1, -1, 1);
+      for (const slideRow of mouseSlideRows(row)) {
+        slideRow.manualSlide = slidePosition * slideRow.slideRange;
+      }
+      row.manualAngle = turnPosition * ROD_ANGLE_LIMIT;
+      row.manualTurnSpeed = 0;
+      row.object.rotation.z = row.manualAngle;
     }
-    lastMouseX = point.x;
-    lastMouseY = point.y;
     updateActiveRodGlow();
     canvas.style.cursor = row || cameraMode === 'free' ? 'grab' : 'default';
     return;
@@ -1466,7 +1583,6 @@ canvas.addEventListener('pointermove', (event) => {
     const dy = point.y - pointerStart.y;
     pointerStart.x = point.x;
     pointerStart.y = point.y;
-    lastMouseY = point.y;
     cameraTheta -= dx * 0.0042;
     cameraPhi += dy * 0.0038;
     placeCamera();
@@ -1476,10 +1592,12 @@ canvas.addEventListener('pointermove', (event) => {
     const dx = point.x - pointerStart.x;
     const dy = point.y - pointerStart.y;
     const row = pointerStart.row;
-    moveTeamRodController(row, dx, dy);
+    row.manualSlide = THREE.MathUtils.clamp(row.manualSlide + dy * 0.0028, -row.slideRange, row.slideRange);
+    row.manualAngle = THREE.MathUtils.clamp(row.manualAngle + dx * MOUSE_TURN_SENSITIVITY, -ROD_ANGLE_LIMIT, ROD_ANGLE_LIMIT);
+    row.object.rotation.z = row.manualAngle;
+    row.manualTurnSpeed = 0;
     pointerStart.x = point.x;
     pointerStart.y = point.y;
-    lastMouseY = point.y;
     canvas.style.cursor = 'grabbing';
     return;
   }
@@ -1503,9 +1621,11 @@ function releasePointer(event) {
   const touchControl = touchRodPointers.get(event.pointerId);
   if (touchControl) {
     if (!touchControl.warmup && event.type !== 'pointercancel'
-      && touchControl.maxMoveDistance < TOUCH_TAP_THRESHOLD && physics.state === 'live') {
-      const kickTarget = kickTargetForTeam(touchControl.row.team, touchControl.row);
-      kickRow(kickTarget, 'hard', 1, 1);
+      && Math.abs(touchControl.kickDeltaX) >= 24
+      && Math.abs(touchControl.kickVelocityX) >= 220) {
+      const flickSpeed = Math.abs(touchControl.kickVelocityX);
+      const strength = THREE.MathUtils.clamp((flickSpeed - 80) / 900, 0.12, 1);
+      kickRow(touchControl.row, 'flick', strength, touchControl.kickVelocityX);
       audio.unlock();
     }
     touchRodPointers.delete(event.pointerId);
@@ -1522,23 +1642,25 @@ function releasePointer(event) {
     const dx = pointerStart.dx;
     const dy = pointerStart.dy;
     const distance = Math.hypot(dx, dy);
-    if (event.type !== 'pointercancel' && distance > 12) {
+    if (distance > 12) {
       const power = THREE.MathUtils.clamp(0.55 + distance * 0.014, 0.65, 4.6);
       const direction = new THREE.Vector3(dx, 0, dy * (serveTeam === 'HOME' ? 1 : -1)).normalize();
       const spin = THREE.MathUtils.clamp(strokeTurn * 4.8, -22, 22);
       launchServeVector(serveTeam, direction.x * power, direction.z * power, spin);
-    } else if (event.type !== 'pointercancel' && pointerStart.button === 2) {
-      defaultServe();
+    } else if (event.type !== 'pointercancel' && pointerStart.button === serveMouseButtonCode()) {
+      defaultServe(serveTeam);
     }
     serveArrow.visible = false;
   }
+  if (releasedMode === 'rod' && event.type !== 'pointercancel' && physics.state === 'serve'
+    && Math.hypot(point.x - pointerStart.originX, point.y - pointerStart.originY) < 8
+    && (!networkSession || networkAssignment()?.team === serveTeam)) defaultServe(serveTeam);
   if (releasedMode === 'rod' && event.type === 'pointercancel') pointerStart.row.manualTurnSpeed = 0;
   pointerMode = '';
   pointerStart = null;
   previousStroke = null;
   updateActiveRodGlow();
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-  lastMouseY = point.y;
   canvas.style.cursor = cameraMode === 'free' ? 'grab' : 'default';
 }
 canvas.addEventListener('pointerup', releasePointer);
@@ -1546,8 +1668,7 @@ canvas.addEventListener('pointercancel', releasePointer);
 canvas.addEventListener('contextmenu', (event) => { if (gameStarted) event.preventDefault(); });
 canvas.addEventListener('pointerleave', () => {
   if (pointerMode === 'rod' || touchRodPointers.size) return;
-  lastMouseX = null;
-  lastMouseY = null;
+  mouseControlActive = false;
   hoveredRod = null;
   updateActiveRodGlow();
   if (pointerMode !== 'camera') canvas.style.cursor = 'default';
@@ -1578,16 +1699,23 @@ function startServeFromGamepad(team, x, y) {
   launchServeVector(servingTeam, x * magnitude, y * side * magnitude, 0);
 }
 input.onServe = startServeFromGamepad;
-input.onKick = (team) => {
-  if (physics.state !== 'live') return;
-  const controllingTeam = networkSession ? networkAssignment()?.team : team;
-  const row = controllingTeam ? kickTargetForTeam(controllingTeam) : null;
-  if (canControlRod(row)) kickRow(row, 'hard', 1, 1);
-};
+
+input.attachMobileControls(byId('mobile-rod-slider'), byId('mobile-kick-button'), mobileKick);
 
 const gameStage = byId('game-stage');
 const footerActions = byId('footer-actions');
 const mobileMenuButton = byId('mobile-menu-button');
+const settingsButton = byId('settings-button');
+const serveClickSelect = byId('serve-click-select');
+serveClickSelect.value = serveMouseButton;
+serveClickSelect.addEventListener('change', () => {
+  serveMouseButton = serveClickSelect.value === 'right' ? 'right' : 'left';
+  try {
+    localStorage.setItem(SERVE_MOUSE_BUTTON_KEY, serveMouseButton);
+  } catch {}
+  updateServeControlHint();
+});
+
 function closeMobileMenu() {
   gameStage.classList.remove('is-menu-open');
   mobileMenuButton.setAttribute('aria-expanded', 'false');
@@ -1599,6 +1727,7 @@ mobileMenuButton.addEventListener('click', () => {
   if (open) {
     byId('settings-panel').classList.remove('is-open');
     gameStage.classList.remove('settings-open');
+    settingsButton.setAttribute('aria-expanded', 'false');
   }
   mobileMenuButton.setAttribute('aria-expanded', String(open));
   mobileMenuButton.setAttribute('aria-label', open ? 'Close game menu' : 'Open game menu');
@@ -1614,6 +1743,12 @@ function setOnlineStatus(message, isError = false) {
 
 function seatRole(room, seat) {
   if (room.format === 'singles') return seat === 0 ? 'HOME · BOTH ROD GROUPS' : 'AWAY · BOTH ROD GROUPS';
+  if (room.format === 'three-split') {
+    const singleSide = room.singleSide === 'AWAY' ? 'AWAY' : 'HOME';
+    if (seat === 0) return singleSide === 'HOME' ? 'HOME · BOTH ROD GROUPS' : 'HOME · DEFENSE';
+    if (seat === 1) return singleSide === 'AWAY' ? 'AWAY · BOTH ROD GROUPS' : 'AWAY · DEFENSE';
+    return singleSide === 'HOME' ? 'AWAY · OFFENSE' : 'HOME · OFFENSE';
+  }
   if (room.format === 'three-tag') {
     if (seat === 0) return 'HOME · BOTH ROD GROUPS';
     return seat === 1 ? 'AWAY · TAG PARTNER A' : 'AWAY · TAG PARTNER B';
@@ -1684,6 +1819,7 @@ function onlineIdentity() {
 function onlineSettings() {
   return {
     format: byId('online-format').value,
+    singleSide: byId('online-three-single-side').value,
     target: Number(byId('target-select').value),
     gamesToWin: Number(byId('format-select').value),
     scenario: byId('scenario-select').value,
@@ -1725,7 +1861,7 @@ function handleNetworkAction(seat, action, payload) {
     paused = false;
     byId('pause-dialog').classList.add('is-hidden');
     setMatchStatus(physics.state === 'live' ? 'LIVE PLAY' : 'READY TO PLAY', physics.state === 'live');
-  } else if (action === 'next-round' && gameInfo?.mode === 'three') {
+  } else if (action === 'next-round' && gameInfo?.mode === 'three' && currentConfig?.networkFormat === 'three-tag') {
     nextThreePlayerRound();
   } else if (action === 'rematch' || action === 'new-game') {
     roomClient.rematch();
@@ -1734,9 +1870,6 @@ function handleNetworkAction(seat, action, payload) {
     if (!assignment || assignment.team !== payload.team) return;
     if (payload.kind === 'aim') launchServeVector(payload.team, payload.dx, payload.dy, payload.spin || 0, true);
     else defaultServe(payload.team, true);
-  } else if (action === 'reserve-ball' && physics.state === 'dead') {
-    if (!networkSeatAssignment(seat, gameInfo)) return;
-    reserveStuckBall(true);
   }
 }
 
@@ -1785,6 +1918,7 @@ byId('start-online-button').addEventListener('click', () => roomClient.start({
   target: Number(byId('target-select').value),
   gamesToWin: Number(byId('format-select').value),
   scenario: byId('scenario-select').value,
+  singleSide: byId('online-three-single-side').value,
 }));
 byId('leave-room-button').addEventListener('click', () => {
   roomClient.disconnect();
@@ -1806,7 +1940,9 @@ if (requestedRoom) {
 }
 
 byId('mode-select').addEventListener('change', renderPlayerFields);
+byId('online-format').addEventListener('change', renderOnlineFields);
 renderPlayerFields();
+renderOnlineFields();
 byId('setup-form').addEventListener('submit', (event) => {
   event.preventDefault();
   roomClient.disconnect();
@@ -1817,10 +1953,7 @@ byId('setup-form').addEventListener('submit', (event) => {
   updateRoomUrl('');
   startGame(readSetup());
 });
-byId('serve-touch').addEventListener('click', () => {
-  if (physics.state === 'dead') reserveStuckBall();
-  else defaultServe();
-});
+byId('serve-touch').addEventListener('click', () => defaultServe());
 byId('rules-button').addEventListener('click', () => byId('rules-dialog').classList.remove('is-hidden'));
 byId('close-rules').addEventListener('click', () => byId('rules-dialog').classList.add('is-hidden'));
 byId('rules-dialog').addEventListener('pointerdown', (event) => { if (event.target === byId('rules-dialog')) byId('rules-dialog').classList.add('is-hidden'); });
@@ -1855,6 +1988,7 @@ byId('rematch-button').addEventListener('click', () => {
   } else startGame(currentConfig || readSetup());
 });
 byId('next-round-button').addEventListener('click', () => {
+  if (currentConfig?.networkFormat !== 'three-tag') return;
   if (networkSession && !networkSession.host) { roomClient.action('next-round'); return; }
   nextThreePlayerRound();
 });
@@ -1871,9 +2005,13 @@ byId('camera-button').addEventListener('click', () => {
 byId('music-button').addEventListener('click', () => {
   audio.setMuted(!audio.muted);
   byId('music-button').textContent = audio.muted ? '♪̸' : '♫';
-  byId('settings-panel').classList.toggle('is-open', !audio.muted);
-  gameStage.classList.toggle('settings-open', !audio.muted);
   if (!audio.muted) audio.startMusic();
+});
+settingsButton.addEventListener('click', () => {
+  const open = !byId('settings-panel').classList.contains('is-open');
+  byId('settings-panel').classList.toggle('is-open', open);
+  gameStage.classList.toggle('settings-open', open);
+  settingsButton.setAttribute('aria-expanded', String(open));
 });
 byId('music-volume').addEventListener('input', (event) => audio.setMusicVolume(event.target.value));
 byId('sfx-volume').addEventListener('input', (event) => audio.setSfxVolume(event.target.value));
@@ -1891,7 +2029,7 @@ function physicsCallbacks() {
         ? `PRACTICE · ${row.team} ${row.rodType.toUpperCase()} CONTACT`
         : `${row.team} ${row.rodType.toUpperCase()} CONTACT · scoring is live`;
     },
-    onDeadBall: showStuckBallPrompt,
+    onDeadBall: () => resetForRestart('', 'Dead ball · restart from the nearest rod.'),
     onOffTable: () => resetForRestart('', 'Ball off the table · reset and serve again.'),
   };
 }
@@ -1903,7 +2041,7 @@ function loop(now) {
   lastFrame = now;
   const networkGuest = networkSession && !networkSession.host;
   if (networkGuest && gameStarted && loadedScene) {
-    const controls = localNetworkControls(input.sample());
+    const controls = localNetworkControls(linkFullSideControls(localMobileControls(input.sample())));
     if (!paused) {
       updateControlRows();
       animateRows(dt, controls);
@@ -1916,7 +2054,7 @@ function loop(now) {
     }
     if (ballMesh) syncBall();
   } else if (gameStarted && !paused && loadedScene) {
-    const sampledControls = input.sample();
+    const sampledControls = linkFullSideControls(localMobileControls(input.sample()));
     const controls = networkSession ? localNetworkControls(sampledControls) : sampledControls;
     if (physics.state === 'serve') {
       animateRows(dt, controls);
@@ -1926,6 +2064,10 @@ function loop(now) {
       if (restartTimer > 0) {
         restartTimer -= dt;
         if (restartTimer <= 0 && physics.state === 'serve' && !networkSession && currentConfig?.mode === 'solo' && serveTeam === 'AWAY') defaultServe('AWAY');
+      }
+      if (physics.state === 'serve') {
+        const globalTeam = controls.globalStrike ?? input.consumeGlobalStrike();
+        if (globalTeam === serveTeam) defaultServe(serveTeam);
       }
     } else if (physics.state === 'live') {
       updateControlRows();
@@ -1944,6 +2086,8 @@ function loop(now) {
       if (subSteps >= 8) accumulator = 0;
       trackPossession(dt);
       pushTrail();
+    } else if (physics.state === 'dead' && !restartPractice) {
+      resetForRestart('', 'Dead ball · restart from the nearest rod.');
     }
     if (restartTimer > 0 && (physics.state === 'goal' || restartPractice)) {
       restartTimer -= dt;
