@@ -13,7 +13,7 @@ export const TABLE = Object.freeze({
 
 const L = TABLE.fieldLength;
 const W = TABLE.fieldWidth;
-const MAX_BALL_SPEED = 4.2;
+const MAX_BALL_SPEED = 4.8;
 const SURFACES = Object.freeze({
   turf: Object.freeze({ rollingDeceleration: 0.08, bounce: 0.40, spinDecay: 1.10 }),
   ramp: Object.freeze({ rollingDeceleration: 0.16, bounce: 0.36, spinDecay: 1.55 }),

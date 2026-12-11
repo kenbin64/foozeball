@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
-import { TABLE, ROD_LAYOUT, FoosballPhysics } from './physics.js';
+import { TABLE, ROD_LAYOUT, FoosballPhysics } from './physics.js?v=20261211-kick';
 import { MatchRules } from './rules.js';
 import { FoosballInput } from './input.js';
 import { GameAudio } from './audio.js';
@@ -21,7 +21,8 @@ function serveMouseButtonCode() {
 }
 
 const ROD_ANGLE_LIMIT = 1.35;
-const MOUSE_TURN_SENSITIVITY = 0.008;
+const MOUSE_TURN_SENSITIVITY = 0.012;
+const MOUSE_POSITION_TURN_GAIN = 1.7;
 const TOUCH_TURN_SENSITIVITY = 0.012;
 const canvas = byId('game-canvas');
 const scene = new THREE.Scene();
@@ -714,7 +715,7 @@ function kickRow(row, mode = 'hard', strength = 1, direction = 1) {
       ? { duration: 0.44, power: 0.46, maxSpeed: 8 }
       : mode === 'flick'
         ? { duration: 0.44 - flickPower * 0.06, power: 0.26 + flickPower * 0.56, maxSpeed: 5.5 + flickPower * 4 }
-        : { duration: 0.36, power: 0.82, maxSpeed: 12 };
+        : { duration: 0.29, power: 1.0, maxSpeed: 22 };
   row.kickMode = mode;
   row.kickDirection = Math.sign(direction) || 1;
   const face = row.team === 'HOME' ? 1 : -1;
@@ -741,7 +742,7 @@ function kickRow(row, mode = 'hard', strength = 1, direction = 1) {
   row.kickWindupEnd = preloadedAngle ? 0.08 : 0.38;
   row.kickDuration = kick.duration / Math.sqrt(driveScale);
   row.kickPower = power;
-  row.kickMaxSpeed = Math.min(18, kick.maxSpeed * Math.sqrt(driveScale));
+  row.kickMaxSpeed = Math.min(26, kick.maxSpeed * Math.sqrt(driveScale));
   row.kickTimer = row.kickDuration;
   row.kickModeTimer = mode === 'straight' ? 0.58 : 0;
   row.aiCooldown = 0.45;
@@ -1575,7 +1576,7 @@ canvas.addEventListener('pointermove', (event) => {
       : null;
     if (physics.state === 'live' && row && rect.width > 0 && rect.height > 0) {
       const slidePosition = THREE.MathUtils.clamp((point.y / rect.height) * 2 - 1, -1, 1);
-      const turnPosition = THREE.MathUtils.clamp((point.x / rect.width) * 2 - 1, -1, 1);
+      const turnPosition = THREE.MathUtils.clamp(((point.x / rect.width) * 2 - 1) * MOUSE_POSITION_TURN_GAIN, -1, 1);
       const controlledRows = mouseSlideRows(row);
       for (const slideRow of controlledRows) {
         slideRow.manualSlide = slidePosition * slideRow.slideRange;
