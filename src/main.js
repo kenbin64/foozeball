@@ -941,8 +941,7 @@ function startGame(config = readSetup()) {
 function updateServeControlHint() {
   const serveClick = serveMouseButton.toUpperCase();
   byId('control-hint').innerHTML = `
-    <span class="hint-key">${serveClick} CLICK</span> serve before play · <span class="hint-key">LEFT CLICK + DRAG</span> aim from the ball ·
-    <span class="hint-key">RIGHT CLICK</span> kick in range during play ·
+    <span class="hint-key">${serveClick} CLICK</span> serve before play · <span class="hint-key">LEFT CLICK</span> kick in range during play · <span class="hint-key">LEFT CLICK + DRAG</span> aim from the ball ·
     <span class="hint-key">SPACE</span> straight kick · <span class="hint-key">MOUSE UP/DOWN</span> move rods in your side or role ·
     <span class="hint-key">MOUSE LEFT/RIGHT</span> swivel active rod · <span class="hint-key">W/D · E/F · R/G · T/H</span> position rods`;
 }
@@ -1510,7 +1509,7 @@ canvas.addEventListener('pointerdown', (event) => {
   }
   if (physics.state === 'live') {
     if (event.pointerType === 'touch') return;
-    if (event.button === 2) {
+    if (event.button === 0) {
       event.preventDefault();
       const row = desktopKickRow();
       if (row) {
