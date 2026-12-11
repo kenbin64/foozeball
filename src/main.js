@@ -485,13 +485,14 @@ function rowAtHandlePoint(point) {
 }
 
 function rowAtCanvasPoint(point) {
-  if (!rodHandleMeshes.length) return null;
+  if (!rods.length) return null;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
   rodPointer.set((point.x / rect.width) * 2 - 1, -(point.y / rect.height) * 2 + 1);
   rodRaycaster.setFromCamera(rodPointer, camera);
-  const intersections = rodRaycaster.intersectObjects(rodHandleMeshes, false);
+  const intersections = rodRaycaster.intersectObjects(rods.map((row) => row.object), true);
   for (const hit of intersections) {
+    if (hit.object.name.startsWith('ACTIVE_ROD_GLOW_')) continue;
     const row = rodForHandle(hit.object);
     if (canControlRod(row)) return row;
   }
@@ -616,6 +617,15 @@ function mouseSlideRows(row) {
   }
   if (mode === 'doubles') return rods.filter((candidate) => candidate.team === row.team && candidate.group === row.group);
   return [row];
+}
+
+function mouseRotationRows(point, controlledRows) {
+  if (!controlledRows.length) return [];
+  const hoveredRow = rowAtCanvasPoint(point);
+  if (hoveredRow && controlledRows.includes(hoveredRow)) return [hoveredRow];
+  const ballRow = desktopKickRow();
+  if (ballRow && controlledRows.includes(ballRow)) return [ballRow];
+  return controlledRows;
 }
 
 function beginTouchRodPointer(event, point, row, warmup = false) {
@@ -941,9 +951,9 @@ function startGame(config = readSetup()) {
 function updateServeControlHint() {
   const serveClick = serveMouseButton.toUpperCase();
   byId('control-hint').innerHTML = `
-    <span class="hint-key">${serveClick} CLICK</span> serve before play · <span class="hint-key">LEFT CLICK</span> kick in range during play · <span class="hint-key">LEFT CLICK + DRAG</span> aim from the ball ·
-    <span class="hint-key">SPACE</span> straight kick · <span class="hint-key">MOUSE UP/DOWN</span> move rods in your side or role ·
-    <span class="hint-key">MOUSE LEFT/RIGHT</span> swivel active rod · <span class="hint-key">W/D · E/F · R/G · T/H</span> position rods`;
+    <span class="hint-key">${serveClick} CLICK</span> serve before play · <span class="hint-key">LEFT CLICK</span> kick the rod in the ball's zone · <span class="hint-key">LEFT CLICK + DRAG</span> aim from the ball ·
+    <span class="hint-key">SPACE</span> straight kick · <span class="hint-key">MOUSE UP/DOWN</span> slide all rods in your side or role ·
+    <span class="hint-key">MOUSE LEFT/RIGHT</span> swivel rods together; hover a rod or use its ball-zone rod to swivel one alone · <span class="hint-key">W/D · E/F · R/G · T/H</span> position rods`;
 }
 
 function localNetworkControls(sampled) {
@@ -1566,12 +1576,15 @@ canvas.addEventListener('pointermove', (event) => {
     if (physics.state === 'live' && row && rect.width > 0 && rect.height > 0) {
       const slidePosition = THREE.MathUtils.clamp((point.y / rect.height) * 2 - 1, -1, 1);
       const turnPosition = THREE.MathUtils.clamp((point.x / rect.width) * 2 - 1, -1, 1);
-      for (const slideRow of mouseSlideRows(row)) {
+      const controlledRows = mouseSlideRows(row);
+      for (const slideRow of controlledRows) {
         slideRow.manualSlide = slidePosition * slideRow.slideRange;
       }
-      row.manualAngle = turnPosition * ROD_ANGLE_LIMIT;
-      row.manualTurnSpeed = 0;
-      row.object.rotation.z = row.manualAngle;
+      for (const rotationRow of mouseRotationRows(point, controlledRows)) {
+        rotationRow.manualAngle = turnPosition * ROD_ANGLE_LIMIT;
+        rotationRow.manualTurnSpeed = 0;
+        rotationRow.object.rotation.z = rotationRow.manualAngle;
+      }
     }
     updateActiveRodGlow();
     canvas.style.cursor = row || cameraMode === 'free' ? 'grab' : 'default';
