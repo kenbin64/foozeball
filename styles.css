@@ -50,8 +50,6 @@ button { color: inherit; }
 .divider { color: var(--gold); }
 .serve-label { margin-top: 5px; color: #f1c96b; font-size: 9px; font-weight: 700; letter-spacing: .05em; }
 .bottom-hud { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; min-height: 60px; padding: 7px 16px; display: flex; gap: 12px; justify-content: space-between; align-items: center; background: rgba(9,10,15,.94); border-top: 1px solid rgba(255,255,255,.08); color: #d5cbb6; text-shadow: 0 1px 5px #08090e; }
-.serve-touch { position: absolute; z-index: 5; top: calc(50% + 44px); left: 50%; display: none; min-width: 180px; min-height: 42px; margin: 0; padding: 0 20px; transform: translate(-50%,-50%); border: 1px solid rgba(255,220,142,.78); border-radius: 30px; background: rgba(122,80,34,.9); color: #fff0c8; cursor: pointer; font: 700 11px var(--font-display); letter-spacing: .14em; box-shadow: 0 5px 22px rgba(0,0,0,.44), 0 0 22px rgba(231,184,75,.24); pointer-events: auto; }
-.serve-touch.is-visible { display: block; }
 .control-hint { max-width: min(48vw, 560px); display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; font-size: 9px; }
 .hint-key { margin-left: 8px; padding: 4px 6px; border: 1px solid rgba(255,255,255,.22); border-radius: 4px; background: rgba(12,15,19,.58); color: #f6db92; font: 700 8px var(--font-body); letter-spacing: .06em; }
 .camera-tip { display: none; font-size: 9px; color: #c4b8a3; }
@@ -206,7 +204,6 @@ button { color: inherit; }
   .team-player strong { max-width: clamp(42px, 25vw, 150px); font-size: 10px; }
   .score-number { font-size: 28px; }
   .live-indicator { font-size: 8px; letter-spacing: .05em; }
-  .serve-touch { top: calc(50% + 44px); min-height: 30px; min-width: 142px; padding: 0 12px; font-size: 9px; }
   .bottom-hud { height: 52px; min-height: 52px; padding: 5px 8px; gap: 6px; }
   .control-hint { display: none; }
   .camera-tip { display: block; flex: 1; text-align: center; font-size: 8px; }
@@ -267,7 +264,6 @@ button { color: inherit; }
   .brand, .top-actions { display: none; }
   .match-center { top: 42px; width: min(270px, 38vw); }
   .score-target, .serve-label { display: none; }
-  .serve-touch { top: calc(50% + 9px); min-height: 25px; min-width: 126px; padding: 0 10px; font-size: 8px; }
   .team-score { min-height: 46px; padding-top: 3px; padding-bottom: 3px; }
   .bottom-hud { height: 34px; min-height: 34px; padding: 2px 7px; }
   .control-hint { display: none; }

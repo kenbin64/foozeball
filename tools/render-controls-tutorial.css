@@ -1,0 +1,28 @@
+:root {
+  color-scheme: dark;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #101419;
+  color: #f4efe2;
+}
+
+* { box-sizing: border-box; }
+
+body { min-width: 320px; margin: 0; }
+
+.renderer { width: min(1180px, calc(100% - 32px)); margin: 28px auto; }
+.eyebrow { margin: 0 0 7px; color: #e7bc61; font-size: 11px; font-weight: 800; letter-spacing: .18em; }
+h1 { margin: 0; font-size: clamp(24px, 4vw, 38px); }
+.intro { max-width: 760px; color: #b9b1a3; font-size: 14px; line-height: 1.5; }
+#promo-footage { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#tutorial-canvas { display: block; width: 100%; height: auto; margin-top: 18px; border: 1px solid #403a2e; border-radius: 8px; background: #171b1c; }
+.render-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+button, .download-link { min-height: 42px; padding: 0 16px; border: 1px solid #d8ae59; border-radius: 5px; background: linear-gradient(115deg, #b57934, #d7a946); color: #201910; font-size: 13px; font-weight: 800; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+button:disabled { filter: grayscale(.55); opacity: .58; cursor: progress; }
+.download-link { border-color: #537565; background: #192d28; color: #d8f2dc; }
+.download-link[hidden] { display: none; }
+#render-status { min-height: 22px; color: #b9b1a3; font-size: 12px; }
+
+@media (max-width: 600px) {
+  .renderer { width: min(100% - 20px, 1180px); margin: 16px auto; }
+  .intro { font-size: 12px; }
+}

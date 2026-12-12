@@ -21,13 +21,13 @@
   <script type="importmap">
     {"imports":{"three":"./lib/three.module.js"}}
   </script>
-  <script type="module" src="./src/main.js?v=20261211-kick"></script>
+  <script type="module" src="./src/main.js?v=20261212-controls"></script>
 </head>
 <body>
   <main class="app-shell">
     <div id="game-stage" class="game-stage" aria-label="3D foosball table">
       <div class="playfield-window">
-        <canvas id="game-canvas" aria-label="Foosball table view. Before serving, drag a rod handle to set its starting position."></canvas>
+        <canvas id="game-canvas" aria-label="Foosball table. Hover a rod handle and scroll to slide assigned rods. Hold a handle and drag left or right to swivel. Middle-click kicks the rod in the ball's zone. Right-click serves by default."></canvas>
         <div class="stage-vignette" aria-hidden="true"></div>
       </div>
 
@@ -61,15 +61,13 @@
         </div>
       </header>
 
-      <button id="serve-touch" class="serve-touch" type="button">SERVE BALL</button>
-
       <div class="bottom-hud">
         <div class="control-hint" id="control-hint">
-          <span class="hint-key">SELECTED CLICK</span> serve before play · <span class="hint-key">LEFT CLICK</span> kick the rod in the ball's zone · drag from the ball to aim · <span class="hint-key">SPACE</span> straight kick
-          <span class="hint-key">MOUSE UP/DOWN</span> slide all rods in your role · <span class="hint-key">MOUSE LEFT/RIGHT</span> swivel them together; hover a rod or use its ball-zone rod to swivel one alone · <span class="hint-key">W/D · E/F · R/G · T/H</span> position rods
+          <span class="hint-key">RIGHT CLICK</span> serve by default · <span class="hint-key">WHEEL CLICK</span> kick the rod in the ball's zone · drag from the ball to aim · <span class="hint-key">SPACE</span> straight kick
+          <span class="hint-key">HOVER HANDLE + WHEEL</span> slide assigned rods · <span class="hint-key">HOLD HANDLE + LEFT/RIGHT</span> swivel assigned rods · <span class="hint-key">W/D · E/F · R/G · T/H</span> position rods
         </div>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
-        <div class="camera-tip"><span class="desktop-tip">Mouse up/down slides your rods · left/right swivels them together · hover a rod or use the ball-zone rod to swivel one alone · left click kicks the rod in the ball's zone</span><span class="phone-tip">Two hands · drag left slider to move rods · tap right circle to kick</span></div>
+        <div class="camera-tip"><span class="desktop-tip">Hover a handle and scroll to slide your rods · hold a handle and drag sideways to swivel · middle-click kicks in the ball's zone · right-click serves</span><span class="phone-tip">Two hands · left slider moves your rods · right circle kicks · tap the ball to serve</span></div>
         <div class="footer-controls">
           <button id="mobile-menu-button" class="mobile-menu-button chrome-button icon-button" type="button" aria-label="Open game menu" aria-expanded="false" aria-controls="footer-actions">☰</button>
           <div id="footer-actions" class="top-actions">
@@ -83,7 +81,7 @@
             <label>Serve click
               <select id="serve-click-select" aria-label="Mouse button to serve">
                 <option value="left">Left click</option>
-                <option value="right">Right click</option>
+                <option value="right" selected>Right click</option>
               </select>
             </label>
             <label>Music <input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.25"></label>
@@ -116,7 +114,8 @@
             <div class="setup-intro">
               <span class="eyebrow">FULL-SIZE TABLE SOCCER</span>
               <h1 id="game-title">The table is yours.</h1>
-              <p>Pick your lineup, then use the warm-up to place every rod before kickoff. Drag a gold handle forward/back to set its starting position; move left/right to set its swivel. On phones, play in landscape with two hands: drag the left slider to move all your rods forward and back, and tap the right circle to kick the rod whose playing zone contains the ball. On desktop, move the mouse anywhere over the playing field: up/down slides all rods in your role, and left/right swivels them together. Hover a rod, or use the rod whose playing zone contains the ball, to swivel that rod individually. Left-click kicks only the rod in the ball's zone; choose right-click in Settings if you prefer it for serving. Drag from the ball to aim.</p>
+              <p>Pick your lineup, then use the warm-up to set each rod before kickoff. On desktop, hover a gold handle and scroll the mouse wheel to slide the rods assigned to your side or role, each through its full range. Hold the left button on a handle and drag left or right to swivel those rods together. Middle-click to kick only the rod whose playing zone contains the ball. You can hold a rod on the ball to cushion it, then kick. Right-click serves by default; change the serve click in Settings if you prefer left-click. Drag from the ball to aim. On phones, use two hands: the left slider moves your rods, the right circle kicks, and touching the ball serves.</p>
+              <a class="official-rules-link" href="./assets/foosball-controls-tutorial.mp4" target="_blank" rel="noopener">Watch the 30-second controls tutorial ↗</a>
             </div>
             <section class="online-lobby" aria-labelledby="online-title">
               <div class="online-heading"><div><span class="eyebrow">PLAY ACROSS DEVICES</span><h2 id="online-title">Create or join a lobby</h2></div><span class="online-signal"><i></i> LIVE TABLE</span></div>
@@ -178,7 +177,7 @@
                 <span class="field-label">PLAYER LINEUP</span>
                 <div id="player-fields" class="player-fields"></div>
               </div>
-              <div class="role-note"><span class="role-icon">↔</span><span><strong>Set your shape before kickoff.</strong> Drag each handle or hold its key pair to place a rod. During play, move the mouse anywhere over the field to slide the rods in your role. On phones, drag the left slider to move all rods for a full-side player or that player's assigned defense/offense rods; tap KICK on the right when the ball enters their playing zone.</span></div>
+              <div class="role-note"><span class="role-icon">↔</span><span><strong>Desktop:</strong> hover a handle and scroll to slide your assigned rods; hold a handle and drag sideways to swivel; middle-click kicks the rod in the ball's zone; right-click serves. <strong>Phone:</strong> left slider moves rods, right KICK button strikes, and a tap or drag from the ball serves. <a class="official-rules-link" href="./assets/foosball-controls-tutorial.mp4" target="_blank" rel="noopener">Watch the 30-second tutorial ↗</a></span></div>
               <button class="start-button" type="submit">START LOCAL MATCH <span>→</span></button>
               <p class="setup-footnote">Full-adult Tornado-size reference: cabinet 56 × 30 × 36 in; playfield 47.5 × 27 in. The figures are scaled to 135 mm, ball to 34 mm and goal mouth modeled at 210 × 75 mm. Table brands vary.</p>
             </form>
@@ -195,7 +194,7 @@
           <div class="rule-grid">
             <article><b>01 · Start</b><p>Official-style play starts from the center five-man row. After a goal, the team that conceded restarts.</p></article>
             <article><b>02 · Score</b><p>A goal counts after the ball fully crosses the goal line. This game also requires a foosman touch after each serve.</p></article>
-            <article><b>03 · Rods</b><p>Full-side players slide all four rods together, each within its own travel range. Doubles partners split defense (goalie + two-man) and offense (five-man + three-man). A kick button swings only the controlled rod whose playing zone contains the ball.</p></article>
+            <article><b>03 · Rods</b><p>Hover any assigned handle and scroll to slide your rods together, each through its full range. Hold a handle and drag left or right to swivel your assigned rods. Middle-click kicks only the rod whose playing zone contains the ball, then it returns upright. Hold a rod on the ball to cushion it for a setup kick. On phones, use the left slider to move and the right KICK button to strike.</p></article>
             <article><b>04 · Time</b><p>Competition limits: 10 seconds on the five-man rod, 15 seconds on three-man and goalie rods. The game shows the active row.</p></article>
             <article><b>05 · Spin</b><p>Spinning a rod more than 360° before or after contact is illegal in ITSF matchplay. Rod turns here are capped below that limit.</p></article>
             <article><b>06 · Doubles</b><p>Partners split into defense (goalie + two-man) and offense (five-man + three-man). They swap roles after each game.</p></article>

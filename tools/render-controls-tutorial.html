@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a20">
+  <title>Render Foosball Controls Tutorial</title>
+  <link rel="stylesheet" href="./render-controls-tutorial.css">
+  <script type="module" src="./render-controls-tutorial.js"></script>
+</head>
+<body>
+  <main class="renderer">
+    <p class="eyebrow">LOCAL VIDEO RENDER</p>
+    <h1>Foosball Fever '76 controls tutorial</h1>
+    <p class="intro">Render a 30-second, caption-led guide using the game’s existing promo footage. The output stays on this computer.</p>
+    <video id="promo-footage" src="../assets/foosball-promo.mp4" muted loop playsinline preload="auto"></video>
+    <canvas id="tutorial-canvas" width="1280" height="720" aria-label="30-second tutorial preview"></canvas>
+    <div class="render-actions">
+      <button id="render-button" type="button">Render 30-second tutorial</button>
+      <a id="download-link" class="download-link" hidden>Download the tutorial</a>
+    </div>
+    <p id="render-status" role="status" aria-live="polite">Loading promo footage…</p>
+  </main>
+</body>
+</html>
